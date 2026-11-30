@@ -2114,3 +2114,25 @@ label.check-row input[type='checkbox'] {
   max-width: 100%;
   border-radius: 8px;
 }
+
+/* ---------- selecting text to copy (question, sub-question, passage) ---------- */
+.question-card .readable .sentence,
+.passage .readable .sentence,
+.question-card .readable .word,
+.passage .readable .word {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+.copy-tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 4px;
+}
+.question-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}

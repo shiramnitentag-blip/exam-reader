@@ -10,6 +10,7 @@ import { Recorder } from '../components/Recorder';
 import { Dictation } from '../components/Dictation';
 import { ChoiceOptions, optionSegments } from '../components/Choice';
 import { Modal } from '../components/Modal';
+import { CopyToAnswer, appendText } from '../components/CopyToAnswer';
 import { PHRASES, questionPhrase } from './phrases';
 import { loadPlace, savePlace, type ExamStatus } from './status';
 
@@ -151,6 +152,7 @@ export function StudentApp({
         <PassageView
           exam={exam}
           passageId={passage.id}
+          onCopy={item.kind === 'open' ? (t) => upd((a) => ({ ...a, mode: 'text', text: appendText(a.text, t) })) : undefined}
           onBack={() => {
             speech.stop();
             setShowPassage(false);
@@ -255,8 +257,19 @@ export function Header({
   );
 }
 
-function PassageView({ exam, passageId, onBack }: { exam: Exam; passageId: string; onBack: () => void }) {
+function PassageView({
+  exam,
+  passageId,
+  onBack,
+  onCopy,
+}: {
+  exam: Exam;
+  passageId: string;
+  onBack: () => void;
+  onCopy?: (text: string) => void; // to the end of her written answer (open questions)
+}) {
   const p = exam.passages.find((x) => x.id === passageId)!;
+  const area = useRef<HTMLDivElement>(null);
   const title = shown(p.title, true);
   const body = shown(p.body, true);
   const segs = [
@@ -269,7 +282,12 @@ function PassageView({ exam, passageId, onBack }: { exam: Exam; passageId: strin
       <button className="btn btn-back" onClick={onBack}>
         → חֲזָרָה לַשְּׁאֵלָה
       </button>
-      <div className="card passage">
+      <div className="card passage" ref={area}>
+        {onCopy && (
+          <div className="copy-tools">
+            <CopyToAnswer area={area} wholeText={`${title ? `${title}\n` : ''}${body}`} onCopy={onCopy} />
+          </div>
+        )}
         {title && <ReadableText text={title} say={sayOf(p.title)} idPrefix={`${p.id}-title`} lang={p.lang} className="passage-title" />}
         <ReadableText text={body} say={sayOf(p.body)} idPrefix={`${p.id}-body`} lang={p.lang} className="big-text" />
         <MediaList media={p.media} place="all" lang={p.lang} useNikud mode="normal" />
@@ -294,6 +312,7 @@ function QuestionView({
   onPassage?: () => void;
 }) {
   const readAll = itemSegments(item);
+  const questionArea = useRef<HTMLElement>(null);
 
   // Load this question's voice files into memory, so reading starts right away.
   useEffect(() => {
@@ -303,11 +322,22 @@ function QuestionView({
 
   return (
     <div className={`question-layout ${item.kind}`}>
-      <section className="card question-card">
-        {onPassage && (
-          <button className="btn btn-passage" onClick={onPassage}>
-            📖 לַקֶּטַע
-          </button>
+      <section className="card question-card" ref={questionArea}>
+        {(onPassage || item.kind === 'open') && (
+          <div className="question-tools">
+            {onPassage && (
+              <button className="btn btn-passage" onClick={onPassage}>
+                📖 לַקֶּטַע
+              </button>
+            )}
+            {item.kind === 'open' && (
+              <CopyToAnswer
+                area={questionArea}
+                wholeText={[item.stem && shown(item.stem, item.useNikud), shown(item.text, item.useNikud)].filter(Boolean).join(' ')}
+                onCopy={(t) => update((a) => ({ ...a, mode: 'text', text: appendText(a.text, t) }))}
+              />
+            )}
+          </div>
         )}
         {item.stem && (
           <ReadableText

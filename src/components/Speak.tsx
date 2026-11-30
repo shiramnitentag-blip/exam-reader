@@ -168,6 +168,9 @@ export function ReadableText({
                     press.current = null; // that was a long press on a word
                     return;
                   }
+                  // Selecting text to copy is not a tap to hear it.
+                  const sel = window.getSelection();
+                  if (sel && !sel.isCollapsed && sel.toString().trim()) return;
                   if (current === seg.id) speech.stop();
                   else speech.speak(voiceFor(seg, mode));
                 }}
