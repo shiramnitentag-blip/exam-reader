@@ -4,6 +4,7 @@ import { useSyncExternalStore } from 'react';
 import { db } from './db';
 import { SILENCE } from './tts/silence';
 import { applyLexicon } from './lexicon';
+import { flushSoundLog, soundLog } from './soundLog';
 
 /** text: what is shown; say: what the voice reads, if different (the vocalized version, for exact pronunciation). */
 export type Segment = { id: string; text: string; lang?: 'he' | 'en'; say?: string };
@@ -190,6 +191,8 @@ function playFile(url: string, my: number, startAt = 0): Promise<PlayResult> {
     let started = false;
     let moving = 0;
     const finish = (r: PlayResult) => {
+      if (r !== 'ok' || !started || p.currentTime < 0.05)
+        soundLog('file', { r, started, t: Number(p.currentTime.toFixed(2)), paused: p.paused, ready: p.readyState, err: p.error?.code ?? 0, mine: my === token });
       clearTimeout(watchdog);
       clearTimeout(moving);
       p.onended = null;
@@ -240,7 +243,11 @@ function playFile(url: string, my: number, startAt = 0): Promise<PlayResult> {
     keepPitch(p);
     p.defaultPlaybackRate = FILE_RATES[speed]; // Safari resets the rate when a new file loads
     p.playbackRate = FILE_RATES[speed];
-    p.play().catch(() => (my !== token ? finish('ok') : silent()));
+    p.play().catch((e) => {
+      soundLog('file-play-refused', { name: (e as Error)?.name });
+      if (my !== token) finish('ok');
+      else silent();
+    });
   });
 }
 const bad = new Set<string>(); // files that failed to play: use the built-in voice for them
@@ -282,6 +289,7 @@ function playSynth(seg: Segment, my: number): Promise<'ok' | 'no-sound'> {
     const end = (r: 'ok' | 'no-sound') => {
       if (done) return;
       done = true;
+      if (r !== 'ok' || !started) soundLog('synth', { r, started, speaking: synth.speaking, pending: synth.pending, paused: synth.paused });
       clearTimeout(watchdog);
       resolve(r);
     };
@@ -309,7 +317,10 @@ type SessionType = 'playback' | 'play-and-record' | 'auto';
 function setAudioSession(type: SessionType) {
   try {
     const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
-    if (s && s.type !== type) s.type = type;
+    if (s && s.type !== type) {
+      soundLog('session-set', { from: s.type, to: type });
+      s.type = type;
+    }
   } catch {
     /* not supported */
   }
@@ -327,6 +338,7 @@ let buttonTaps = 0; // taps on "no sound?" since the microphone was last used
 
 /** After the iPad took the audio: stop everything and drop the player (a new one comes with the next tap). */
 function resetAudio() {
+  soundLog('reset', { player: !!player });
   setAudioSession('playback');
   if (player) {
     player.onended = player.onerror = player.onpause = player.onplaying = null;
@@ -364,6 +376,7 @@ export const speech = {
     const count = { files: 0, builtIn: 0 };
     const fromButton = afterButton;
     afterButton = false;
+    soundLog('speak', { n: segments.length, from: opts.startIndex ?? 0, builtIn: !!opts.builtInOnly, filesBroken, button: fromButton });
     setAudioSession('playback'); // inside the tap: sound through the speaker
     // Without ready-made files (or when they cannot sound), only the built-in voice is used.
     if (!fileVoices || filesBroken) opts = { ...opts, builtInOnly: true };
@@ -403,6 +416,7 @@ export const speech = {
       let retried = false;
       let firstUsed = false;
       const stopForNoSound = (i: number) => {
+        soundLog('no-sound-stop', { i });
         noSound = { segments, opts: { builtInOnly: opts.builtInOnly }, index: i };
         token++;
         queue = null;
@@ -522,6 +536,19 @@ export const speech = {
     const n = noSound ?? (queue ? { segments: queue.segments, opts: queue.opts, index: queueIndex } : null);
     noSound = null;
     buttonTaps++;
+    soundLog('button', { taps: buttonTaps });
+    if (buttonTaps >= 3) {
+      // Nothing in the page brought the sound back: start the app again, back on the same question
+      // (answers and place are saved). iOS sometimes gives the sound back only then.
+      try {
+        sessionStorage.setItem('soundReload', '1');
+      } catch {
+        /* ignore */
+      }
+      flushSoundLog();
+      location.reload();
+      return;
+    }
     if (buttonTaps >= 2) filesBroken = true;
     this.stop();
     resetAudio();
@@ -557,6 +584,11 @@ export function useSpeaking(): string | null {
  * When the "no sound?" button shows: 'stopped' (a reading stopped for lack of sound), 'offer'
  * (reading soon after dictation or recording, when iOS may have taken the sound unnoticed), or null.
  */
+/** How many times "no sound?" was tapped since the microphone (the third tap restarts the app). */
+export function useNoSoundTaps(): number {
+  return useSyncExternalStore(subscribe, () => buttonTaps);
+}
+
 export function useNoSound(): 'stopped' | 'offer' | null {
   return useSyncExternalStore(subscribe, () => (noSound !== null ? 'stopped' : currentId !== null && offerNoSound() ? 'offer' : null));
 }

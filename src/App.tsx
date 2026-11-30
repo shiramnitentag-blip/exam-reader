@@ -44,6 +44,20 @@ export default function App() {
 
   useEffect(refresh, [refresh]);
 
+  // Restarted by "still no sound?": straight back into the exam, on the same question.
+  const [soundReload] = useState(() => {
+    try {
+      const v = sessionStorage.getItem('soundReload') === '1';
+      sessionStorage.removeItem('soundReload');
+      return v;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    if (soundReload && status === 'progress') setMode('exam');
+  }, [soundReload, status]);
+
   const toHome = () => {
     speech.stop();
     setFresh(false);

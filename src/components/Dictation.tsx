@@ -1,4 +1,5 @@
 import { speech, useSpeaking, type Segment } from '../speech';
+import { soundLog } from '../soundLog';
 import { ReadButton } from './Speak';
 import { paragraphs, scriptRuns } from '../model';
 import type { Answer } from '../db';
@@ -45,7 +46,11 @@ export function Dictation({
           update((a) => ({ ...a, text }));
         }}
         // iOS dictation takes the audio; when she leaves the box, the app's audio starts over.
-        onBlur={() => speech.resetAudio()}
+        onFocus={() => soundLog('dictation-box-focus')}
+        onBlur={() => {
+          soundLog('dictation-box-blur');
+          speech.resetAudio();
+        }}
       />
       <div className="dictation-footer">
         <button

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { db, type Answer } from '../db';
 import { speech } from '../speech';
+import { soundLog } from '../soundLog';
 
 type Action = 'new' | 'replace' | 'append';
 type Status = 'idle' | 'starting' | 'recording' | 'saving';
@@ -104,6 +105,7 @@ export function Recorder({
 
     let stream: MediaStream;
     try {
+      soundLog('record-start');
       speech.micStart();
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
@@ -181,6 +183,7 @@ export function Recorder({
     mr.onerror = () => stopFor('error');
 
     mr.onstop = async () => {
+      soundLog('record-stop');
       speech.resetAudio(); // the microphone took the audio: the app's audio starts over at the next tap
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);

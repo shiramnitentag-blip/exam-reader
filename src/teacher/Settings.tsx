@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { hebrewError, testConnection } from '../claude';
 import { SecretKey } from './SecretKey';
+import { clearSoundLog, getSoundLog } from '../soundLog';
 import { VoiceSettings } from './VoiceSettings';
 
 /** Student name, API keys (kept only on this device, shown hidden), voice, version. */
@@ -135,11 +136,61 @@ export function Settings({ onBack, onHome }: { onBack: () => void; onHome: () =>
 
           <VoiceSettings />
 
+          <SoundLogCard />
           <p className="version">
             גִּרְסָה {APP_VERSION}
           </p>
         </div>
       </main>
+    </div>
+  );
+}
+
+/** The sound log: to send to the developer when sound is lost on the iPad. */
+function SoundLogCard() {
+  const [msg, setMsg] = useState('');
+  const lines = getSoundLog().split('\n').length - 2;
+  return (
+    <div className="card">
+      <h2 className="section-title">🔊 יוֹמַן קוֹל</h2>
+      <p className="help">
+        הָאַפְּלִיקַצְיָה רוֹשֶׁמֶת מָה קוֹרֶה עִם הַקּוֹל ({lines} שׁוּרוֹת). אִם הַקּוֹל נֶעֱלָם, שִׁלְחִי אֶת הַיּוֹמָן לְמִי שֶׁמְּתַקֶּנֶת אֶת
+        הָאַפְּלִיקַצְיָה. אֵין בּוֹ תְּשׁוּבוֹת אוֹ שֵׁמוֹת.
+      </p>
+      <div className="row-actions">
+        <button
+          className="btn"
+          onClick={async () => {
+            const text = getSoundLog();
+            try {
+              if (navigator.share) await navigator.share({ title: 'יומן קול', text });
+              else {
+                await navigator.clipboard.writeText(text);
+                setMsg('הוּעֲתַק. אֶפְשָׁר לְהַדְבִּיק בְּהוֹדָעָה.');
+              }
+            } catch {
+              try {
+                await navigator.clipboard.writeText(text);
+                setMsg('הוּעֲתַק. אֶפְשָׁר לְהַדְבִּיק בְּהוֹדָעָה.');
+              } catch {
+                setMsg('לֹא הִצְלַחְתִּי לְהַעְתִּיק.');
+              }
+            }
+          }}
+        >
+          📤 לִשְׁלֹחַ / לְהַעְתִּיק
+        </button>
+        <button
+          className="btn"
+          onClick={() => {
+            clearSoundLog();
+            setMsg('הַיּוֹמָן נֻקָּה.');
+          }}
+        >
+          🗑️ לְנַקּוֹת
+        </button>
+      </div>
+      {msg && <div className="notice ok">{msg}</div>}
     </div>
   );
 }
