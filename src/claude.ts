@@ -128,6 +128,7 @@ export type RawExam = {
   tables: RawTable[];
   figures: RawFigure[];
   simpleFormat?: boolean; // tables came as text (the full format was refused)
+  exam_language?: 'he' | 'en' | 'mixed';
 };
 
 const LANG = { type: 'string', enum: ['he', 'en'] };
@@ -168,8 +169,9 @@ const EXAM_SCHEMA = {
   additionalProperties: false,
   // Tables and pictures are two flat lists at the top (each says where it belongs), so the
   // format stays simple: a format that is too complex is rejected by the API.
-  required: ['title', 'instructions', 'passages', 'questions', 'tables', 'figures'],
+  required: ['title', 'exam_language', 'instructions', 'passages', 'questions', 'tables', 'figures'],
   properties: {
+    exam_language: { type: 'string', enum: ['he', 'en', 'mixed'] },
     tables: TABLES,
     figures: FIGURES,
     title: STR,
@@ -236,6 +238,7 @@ THE MOST IMPORTANT RULE: COPY THE WORDING EXACTLY.
 Every text field must contain the exam's wording exactly as it appears in the source, character for character: the same words in the same order, the same spelling (keep spelling mistakes), the same punctuation, the same numbers, and the same nikud (vowel marks) wherever the source has them. Never rephrase, summarize, shorten, complete, correct, translate, explain or add words. A changed word can change the meaning of a question in an exam. If a part cannot be read, copy what you can and write [לא ברור] in place of the unreadable part.
 
 How to fill the fields:
+- exam_language: "en" for an English exam (the questions are in English, as in an English-as-a-foreign-language exam, even if a few instructions are in Hebrew), "he" for an exam in Hebrew, "mixed" when both languages carry questions.
 - title: the exam title as written. If there is no title, write a short title in the exam's language that describes it (subject and class if shown).
 - instructions: general instructions that belong to no single question (time allowed, how many questions to answer, materials allowed). One entry per paragraph.
 - passages: reading passages, poems, articles or texts that questions refer to. Give them ids "p1", "p2", ... in order. title: the passage title as written ("" if none). text: the whole passage, with paragraphs separated by "\\n".

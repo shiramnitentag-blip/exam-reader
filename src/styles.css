@@ -2136,3 +2136,18 @@ label.check-row input[type='checkbox'] {
   align-items: center;
   gap: 10px;
 }
+.globe-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  background: #fff7e0;
+  border: 2px solid #e8c96a;
+  border-radius: 16px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+}
+.globe-hint span {
+  flex: 1;
+  min-width: 14em;
+}

@@ -65,7 +65,47 @@ export type Exam = {
   passages: Passage[];
   items: Item[];
   notes?: string[]; // messages for the teacher from processing (e.g. nikud removed)
+  /** he: Hebrew exam; en: English exam (all read in English, no nikud); mixed: a language per item. */
+  examLang?: ExamLang;
 };
+
+export type ExamLang = 'he' | 'en' | 'mixed';
+export const EXAM_LANG_LABEL: Record<ExamLang, string> = { he: 'עִבְרִית', en: 'אַנְגְּלִית', mixed: 'מְעֹרָב' };
+
+/**
+ * Sets the exam's language. English: every text is read in English and shown without nikud.
+ * Hebrew and mixed keep each item's own language.
+ */
+export function setExamLang(exam: Exam, lang: ExamLang) {
+  exam.examLang = lang;
+  if (lang !== 'en') return;
+  exam.instructions.forEach((b) => (b.lang = 'en'));
+  exam.passages.forEach((p) => (p.lang = 'en'));
+  exam.items.forEach((it) => {
+    it.lang = 'en';
+    it.useNikud = false;
+  });
+}
+
+/** Splits text into runs of Hebrew and of English (by the letters), for the right voice in each. */
+export function scriptRuns(text: string): { text: string; lang: Lang }[] {
+  const out: { text: string; lang: Lang }[] = [];
+  let cur: Lang | null = null;
+  let buf = '';
+  for (const tok of text.split(/(\s+)/)) {
+    const he = /[\u0590-\u05FF]/.test(tok);
+    const en = /[A-Za-z]/.test(tok);
+    const lang: Lang | null = he && !en ? 'he' : en && !he ? 'en' : he ? 'he' : null;
+    if (lang && cur && lang !== cur && buf.trim()) {
+      out.push({ text: buf.trim(), lang: cur });
+      buf = '';
+    }
+    if (lang) cur = lang;
+    buf += tok;
+  }
+  if (buf.trim()) out.push({ text: buf.trim(), lang: cur ?? 'he' });
+  return out;
+}
 
 export const OPTION_LETTERS: Record<Lang, string[]> = {
   he: ['א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח'],

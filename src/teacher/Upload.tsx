@@ -4,6 +4,7 @@ import { db } from '../db';
 import { extractExam, hebrewError, type Progress, type SourceInput } from '../claude';
 import { blobToBase64, fileKind, prepareImage, readDocx, type PreparedImage } from '../files';
 import { vocalizeTexts, fallbackNote } from '../nikud';
+import { EXAM_LANG_LABEL, setExamLang, type ExamLang } from '../model';
 import { applyNikud, attachDocxPictures, finishNikud, hebrewTexts, rawToExam } from '../importer';
 import { keepScreenOn } from '../device';
 
@@ -25,6 +26,7 @@ export function Upload({
   const [images, setImages] = useState<PreparedImage[]>([]);
   const [preparing, setPreparing] = useState(false);
   const [wantNikud, setWantNikud] = useState(false);
+  const [langChoice, setLangChoice] = useState<'auto' | ExamLang>('auto');
   const [apiKey, setApiKey] = useState<string | null>(null);
   const [steps, setSteps] = useState<Step[] | null>(null);
   const [error, setError] = useState('');
@@ -146,13 +148,20 @@ export function Upload({
       );
       if (raw.questions.length === 0) throw new Error('no-questions');
       const exam = rawToExam(raw, { title, sourceText, wantNikud, hasPictures: docxImages > 0 });
+      // The exam's language: the teacher's choice, or what Claude found (she can change it in review).
+      const examLang: ExamLang = langChoice !== 'auto' ? langChoice : raw.exam_language ?? 'mixed';
+      setExamLang(exam, examLang);
+      if (langChoice === 'auto')
+        exam.notes!.unshift(`שְׂפַת הַמִּבְחָן שֶׁזֻּהְתָה: ${EXAM_LANG_LABEL[examLang]}. אֶפְשָׁר לְשַׁנּוֹת בְּרֹאשׁ הַמָּסָךְ.`);
       if (unreadable > 0)
         exam.notes!.push(
           `בַּקֹּבֶץ יֵשׁ ${unreadable} צִיּוּרִים שֶׁלֹּא הִצְלַחְתִּי לִקְרֹא. אִם יֵשׁ בָּהֶם טֶקְסְט שֶׁל הַמִּבְחָן, עֲדִיף לְהַעֲלוֹת אֶת הַמִּבְחָן כְּ-PDF.`,
         );
       setStep('read', { state: 'done', detail: `נִמְצְאוּ ${exam.items.length} שְׁאֵלוֹת` });
 
-      if (wantNikud) {
+      if (wantNikud && examLang === 'en') {
+        setStep('nikud', { state: 'done', detail: 'מִבְחָן בְּאַנְגְּלִית: בְּלִי נִקּוּד' });
+      } else if (wantNikud) {
         current = 'nikud';
         setStep('nikud', { state: 'run' });
         const texts = hebrewTexts(exam).map(({ id, text }) => ({ id, text }));
@@ -380,6 +389,27 @@ export function Upload({
                 </div>
               </>
             )}
+          </div>
+
+          <div className="card">
+            <h2 className="section-title">שְׂפַת הַמִּבְחָן</h2>
+            <div className="segmented lang-choice" role="group">
+              {(
+                [
+                  ['auto', 'Claude יַחְלִיט'],
+                  ['he', 'עִבְרִית'],
+                  ['en', 'אַנְגְּלִית'],
+                  ['mixed', 'מְעֹרָב'],
+                ] as const
+              ).map(([v, label]) => (
+                <button key={v} className={langChoice === v ? 'on' : ''} aria-pressed={langChoice === v} onClick={() => setLangChoice(v)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            <p className="help">
+              אַנְגְּלִית: הַכֹּל מֻקְרָא בַּקּוֹל הָאַנְגְּלִי, בְּלִי נִקּוּד וּבְלִי שְׁלִיחָה לְדִיקְטָה. מְעֹרָב: כָּל שְׁאֵלָה בַּשָּׂפָה שֶׁלָּהּ.
+            </p>
           </div>
 
           <div className="card">

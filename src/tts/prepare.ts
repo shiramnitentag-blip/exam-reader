@@ -1,7 +1,7 @@
 // "Prepare for exam": make a voice file for everything the student can hear, and save it on the device.
 import { db } from '../db';
 import { cellId, headerId, sayOf, shown, voiceFor, type Exam, type Item, type Table } from '../model';
-import { spokenText, type Segment } from '../speech';
+import { spokenText, voiceLang, type Segment } from '../speech';
 import { segmentsFor } from '../components/Speak';
 import { itemSegments } from '../student/StudentApp';
 import { PHRASES, questionPhrase } from '../student/phrases';
@@ -50,7 +50,7 @@ export function examJobs(exam: Exam, s: Pick<TTSSettings, 'voiceHe' | 'voiceEn'>
   for (const seg of examSegments(exam)) {
     const text = spokenText(seg);
     if (!text.trim()) continue;
-    const lang: VoiceLang = seg.lang === 'en' ? 'en' : 'he';
+    const lang: VoiceLang = voiceLang(seg);
     const voice = voiceOf(s, lang);
     const key = audioKey(voice, text);
     if (!jobs.has(key)) jobs.set(key, { key, text, voice, lang });

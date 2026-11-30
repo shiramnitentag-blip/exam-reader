@@ -70,9 +70,19 @@ try {
  * words, so in Hebrew they are left out (only from the sound; the screen shows the original).
  * Acronyms (צה"ל) and quotes ("הים") read fine without them.
  */
+/**
+ * The voice for a sentence: its language, except that a sentence with Hebrew letters and no English
+ * ones is read in Hebrew even in an English exam (an English voice cannot read Hebrew).
+ */
+export function voiceLang(seg: Segment): 'he' | 'en' {
+  if (seg.lang !== 'en') return 'he';
+  const t = seg.say ?? seg.text;
+  return /[\u0590-\u05FF]/.test(t) && !/[A-Za-z]/.test(t) ? 'he' : 'en';
+}
+
 export function spokenText(seg: Segment): string {
   const text = seg.say ?? seg.text;
-  if (seg.lang === 'en') return text;
+  if (voiceLang(seg) === 'en') return text;
   return holamMale(text)
     .replace(/["'`‘’“”„׳״]/g, '') // quotes, geresh, gershayim
     .replace(/[*•_#|~^]/g, ' ') // symbols the voice would name
@@ -103,7 +113,7 @@ const urls = new Map<string, string>(); // file name → address in memory, for 
 let player: HTMLAudioElement | null = null;
 
 const fileKey = (seg: Segment) =>
-  fileVoices ? `${seg.lang === 'en' ? fileVoices.en : fileVoices.he}|${spokenText(seg)}` : null;
+  fileVoices ? `${voiceLang(seg) === 'en' ? fileVoices.en : fileVoices.he}|${spokenText(seg)}` : null;
 
 function getPlayer() {
   if (!player) {
@@ -224,7 +234,7 @@ function playSynth(seg: Segment, my: number): Promise<void> {
   return new Promise((resolve) => {
     if (!synth || my !== token) return resolve();
     const u = new SpeechSynthesisUtterance(spokenText(seg));
-    if (seg.lang === 'en') {
+    if (voiceLang(seg) === 'en') {
       u.lang = 'en-US';
       if (englishVoice) u.voice = englishVoice;
     } else {

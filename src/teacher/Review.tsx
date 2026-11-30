@@ -13,6 +13,8 @@ import {
   speaksDifferently,
   splitNikudAt,
   sayOf,
+  setExamLang,
+  type ExamLang,
   type Exam,
   type Item,
   type Lang,
@@ -244,6 +246,19 @@ export function Review({
               value={exam.title}
               onChange={(ev) => change((e) => (e.title = ev.target.value))}
             />
+            <div className="settings-row">
+              <span className="setting-name">שְׂפַת הַמִּבְחָן:</span>
+              <Segmented
+                value={exam.examLang ?? 'mixed'}
+                options={[
+                  { value: 'he', label: 'עִבְרִית' },
+                  { value: 'en', label: 'אַנְגְּלִית' },
+                  { value: 'mixed', label: 'מְעֹרָב' },
+                ]}
+                onChange={(l: ExamLang) => change((e) => setExamLang(e, l))}
+              />
+            </div>
+            {exam.examLang === 'en' && <div className="help">מִבְחָן בְּאַנְגְּלִית: הַכֹּל מֻקְרָא בַּקּוֹל הָאַנְגְּלִי, בְּלִי נִקּוּד.</div>}
             {exam.approved ? (
               <div className="notice ok">✅ הַמִּבְחָן מְאֻשָּׁר. {isActive ? 'הוּא הַמִּבְחָן הַפָּעִיל.' : 'הוּא עוֹד לֹא הַמִּבְחָן הַפָּעִיל.'}</div>
             ) : (
