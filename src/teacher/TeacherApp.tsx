@@ -183,8 +183,8 @@ export function TeacherApp({ onExit }: { onExit: () => void }) {
                       className="btn btn-small"
                       onClick={() =>
                         setConfirm({
-                          text: `לִמְחֹק אֶת הַתְּשׁוּבוֹת שֶׁל הַתַּלְמִידָה בַּמִּבְחָן "${ex.title}", כְּדֵי שֶׁתּוּכַל לְהִבָּחֵן בּוֹ מֵחָדָשׁ?`,
-                          yes: 'כֵּן, לְאַפֵּס',
+                          text: `לְאַפֵּס אֶת הַמִּבְחָן "${ex.title}"?\nכָּל הַתְּשׁוּבוֹת וְהַהַקְלָטוֹת שֶׁל הַתַּלְמִידָה בַּמִּבְחָן הַזֶּה יִמָּחֲקוּ, וְהוּא יַחֲזֹר לְ"לְהַתְחִיל מִבְחָן". אִי אֶפְשָׁר לְבַטֵּל. כְּדַאי לְיַצֵּא אֶת הַתְּשׁוּבוֹת קֹדֶם (מָסַךְ "תְּשׁוּבוֹת").`,
+                          yes: `כֵּן, לְאַפֵּס אֶת "${ex.title}"`,
                           action: async () => {
                             await db.deleteExamData(ex.id);
                             forgetPlace(ex.id);
@@ -200,8 +200,8 @@ export function TeacherApp({ onExit }: { onExit: () => void }) {
                         className="btn btn-small btn-danger-outline"
                         onClick={() =>
                           setConfirm({
-                            text: `לִמְחֹק אֶת הַמִּבְחָן "${ex.title}" וְאֶת הַתְּשׁוּבוֹת שֶׁלּוֹ? אִי אֶפְשָׁר לְבַטֵּל.`,
-                            yes: 'כֵּן, לִמְחֹק',
+                            text: `לִמְחֹק אֶת הַמִּבְחָן "${ex.title}"?\nיִמָּחֲקוּ הַמִּבְחָן, הַתְּמוּנוֹת שֶׁלּוֹ, וְכָל הַתְּשׁוּבוֹת וְהַהַקְלָטוֹת שֶׁל הַתַּלְמִידָה בּוֹ. אִי אֶפְשָׁר לְבַטֵּל.`,
+                            yes: `כֵּן, לִמְחֹק אֶת "${ex.title}"`,
                             action: async () => {
                               await db.deleteExam(ex.id);
                               if (isActive) await db.setMeta('activeExamId', SAMPLE_ID);

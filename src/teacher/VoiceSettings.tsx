@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { DEFAULT_TTS, loadTTSSettings, providerFor, saveTTSSettings, TTSError, type TTSSettings, type VoiceInfo } from '../tts';
 import { SILENCE } from '../tts/silence';
 import { speech } from '../speech';
+import { SecretKey } from './SecretKey';
 
 const REGIONS = ['westeurope', 'northeurope', 'swedencentral', 'uksouth', 'francecentral', 'eastus', 'eastus2', 'westus2', 'centralindia'];
 
@@ -27,7 +28,6 @@ function errorText(e: unknown) {
 export function VoiceSettings() {
   const [s, setS] = useState<TTSSettings>(DEFAULT_TTS);
   const [loaded, setLoaded] = useState(false);
-  const [show, setShow] = useState(false);
   const [voices, setVoices] = useState<VoiceInfo[]>(FALLBACK_VOICES);
   const [status, setStatus] = useState<{ kind: 'idle' | 'testing' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
   const [sample, setSample] = useState<{ lang: 'he' | 'en'; busy: boolean; error?: string } | null>(null);
@@ -97,26 +97,14 @@ export function VoiceSettings() {
       <label className="field-label" htmlFor="az-key">
         מַפְתֵּחַ (Key)
       </label>
-      <div className="key-row">
-        <input
-          id="az-key"
-          className="text-input key-input"
-          dir="ltr"
-          type={show ? 'text' : 'password'}
-          autoComplete="off"
-          autoCapitalize="off"
-          autoCorrect="off"
-          spellCheck={false}
-          value={s.azureKey}
-          onChange={(e) => {
-            setS({ ...s, azureKey: e.target.value });
-            setStatus({ kind: 'idle' });
-          }}
-        />
-        <button className="btn btn-small" onClick={() => setShow((x) => !x)}>
-          {show ? '🙈' : '👁️'}
-        </button>
-      </div>
+      <SecretKey
+        id="az-key"
+        saved={s.azureKey}
+        onSave={async (k) => {
+          await save({ ...s, azureKey: k });
+          setStatus({ kind: 'idle' });
+        }}
+      />
       <label className="field-label" htmlFor="az-region">
         אֵזוֹר (Region)
       </label>

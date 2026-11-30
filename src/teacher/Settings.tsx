@@ -4,19 +4,13 @@ import { HomeButton } from './HomeButton';
 import { useEffect, useState } from 'react';
 import { db } from '../db';
 import { hebrewError, testConnection } from '../claude';
-import { PinScreen } from './PinScreen';
-import { setPin } from './pin';
+import { SecretKey } from './SecretKey';
 import { VoiceSettings } from './VoiceSettings';
 
-/** API key (kept only on this device) and PIN change. */
+/** Student name, API keys (kept only on this device, shown hidden), voice, version. */
 export function Settings({ onBack, onHome }: { onBack: () => void; onHome: () => void }) {
-  const [key, setKey] = useState('');
   const [saved, setSaved] = useState('');
-  const [show, setShow] = useState(false);
   const [status, setStatus] = useState<{ kind: 'idle' | 'testing' | 'ok' | 'error'; text?: string }>({ kind: 'idle' });
-  const [pinStep, setPinStep] = useState<'none' | 'verify' | 'new'>('none');
-  const [newPin, setNewPin] = useState('');
-  const [pinMsg, setPinMsg] = useState('');
   const [student, setStudent] = useState('');
   const [studentSaved, setStudentSaved] = useState(false);
   const update = useUpdateState();
@@ -28,37 +22,29 @@ export function Settings({ onBack, onHome }: { onBack: () => void; onHome: () =>
 
   useEffect(() => {
     db.getMeta<string>('studentName').then((n) => setStudent(n ?? ''));
-    db.getMeta<string>('apiKey').then((k) => {
-      setKey(k ?? '');
-      setSaved(k ?? '');
-    });
+    db.getMeta<string>('apiKey').then((k) => setSaved(k ?? ''));
   }, []);
 
-  async function save() {
-    const k = key.trim();
-    if (k) await db.setMeta('apiKey', k);
-    else await db.deleteMeta('apiKey');
-    setKey(k);
+  async function saveKey(k: string) {
+    await db.setMeta('apiKey', k);
     setSaved(k);
+    setStatus({ kind: 'idle' });
+    void test(k);
   }
 
-  async function test() {
-    await save();
-    if (!key.trim()) {
+  async function test(k = saved) {
+    if (!k) {
       setStatus({ kind: 'error', text: 'קֹדֶם הַדְבִּיקִי מַפְתֵּחַ.' });
       return;
     }
     setStatus({ kind: 'testing' });
     try {
-      await testConnection(key.trim());
+      await testConnection(k);
       setStatus({ kind: 'ok', text: 'הַחִבּוּר עוֹבֵד! אֶפְשָׁר לְהַעֲלוֹת מִבְחָנִים.' });
     } catch (e) {
       setStatus({ kind: 'error', text: hebrewError(e) });
     }
   }
-
-  if (pinStep === 'verify')
-    return <PinScreen onSuccess={() => setPinStep('new')} onCancel={() => setPinStep('none')} />;
 
   return (
     <div className="app teacher">
@@ -135,78 +121,20 @@ export function Settings({ onBack, onHome }: { onBack: () => void; onHome: () =>
               הַמַּפְתֵּחַ נִשְׁמָר רַק בַּמַּכְשִׁיר הַזֶּה. הוּא לֹא נִשְׁלָח לְשׁוּם מָקוֹם חוּץ מִ-Claude, וְלֹא נִשְׁמָר בַּקּוֹד אוֹ
               בְּ-GitHub.
             </p>
-            <div className="key-row">
-              <input
-                className="text-input key-input"
-                dir="ltr"
-                type={show ? 'text' : 'password'}
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="sk-ant-..."
-                value={key}
-                onChange={(e) => {
-                  setKey(e.target.value);
-                  setStatus({ kind: 'idle' });
-                }}
-              />
-              <button className="btn btn-small" onClick={() => setShow((s) => !s)}>
-                {show ? '🙈 לְהַסְתִּיר' : '👁️ לְהַצִּיג'}
-              </button>
-            </div>
-            <div className="row-actions">
-              <button className="btn btn-primary" onClick={test} disabled={status.kind === 'testing'}>
-                {status.kind === 'testing' ? '⏳ בּוֹדֶקֶת…' : '🔌 בְּדִיקַת חִבּוּר'}
-              </button>
-              {key !== saved && (
-                <button className="btn" onClick={save}>
-                  💾 שְׁמִירָה
+            <SecretKey saved={saved} onSave={saveKey} placeholder="sk-ant-..." />
+            {saved && (
+              <div className="row-actions">
+                <button className="btn btn-primary" onClick={() => void test()} disabled={status.kind === 'testing'}>
+                  {status.kind === 'testing' ? '⏳ בּוֹדֶקֶת…' : '🔌 בְּדִיקַת חִבּוּר'}
                 </button>
-              )}
-              {saved && key === saved && status.kind === 'idle' && <span className="saved-mark">✓ שָׁמוּר</span>}
-            </div>
+              </div>
+            )}
             {status.kind === 'ok' && <div className="notice ok">✅ {status.text}</div>}
             {status.kind === 'error' && <div className="notice error">❌ {status.text}</div>}
           </div>
 
           <VoiceSettings />
 
-          <div className="card">
-            <h2 className="section-title">קוֹד מוֹרָה</h2>
-            {pinStep === 'new' ? (
-              <>
-                <p className="help">הַקִּישִׁי קוֹד חָדָשׁ שֶׁל 4 סְפָרוֹת:</p>
-                <div className="key-row">
-                  <input
-                    className="text-input pin-input"
-                    dir="ltr"
-                    inputMode="numeric"
-                    maxLength={4}
-                    value={newPin}
-                    onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                  />
-                  <button
-                    className="btn btn-primary"
-                    disabled={newPin.length !== 4}
-                    onClick={async () => {
-                      await setPin(newPin);
-                      setNewPin('');
-                      setPinStep('none');
-                      setPinMsg('הַקּוֹד הֻחְלַף.');
-                    }}
-                  >
-                    💾 שְׁמִירָה
-                  </button>
-                </div>
-              </>
-            ) : (
-              <button className="btn" onClick={() => setPinStep('verify')}>
-                🔑 הַחְלָפַת קוֹד
-              </button>
-            )}
-            {pinMsg && <div className="notice ok">✅ {pinMsg}</div>}
-          </div>
           <p className="version">
             גִּרְסָה {APP_VERSION}
           </p>

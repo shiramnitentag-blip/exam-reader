@@ -2184,3 +2184,15 @@ label.check-row input[type='checkbox'] {
     grid-column: 1 / -1;
   }
 }
+.masked-key {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 1.1rem;
+  letter-spacing: 0.08em;
+  padding: 0 8px;
+}
+.secret-key {
+  align-items: center;
+}
+.modal .speak-text {
+  white-space: pre-line;
+}

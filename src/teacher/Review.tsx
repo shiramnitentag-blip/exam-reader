@@ -460,7 +460,7 @@ export function Review({
       )}
       {confirmDelete !== null && (
         <Modal
-          text={`לִמְחֹק אֶת שְׁאֵלָה ${exam.items[confirmDelete]?.label}?`}
+          text={`לִמְחֹק אֶת שְׁאֵלָה ${exam.items[confirmDelete]?.label} מֵהַמִּבְחָן "${exam.title}"?`}
           yes="כֵּן, לִמְחֹק"
           no="בִּטּוּל"
           danger
