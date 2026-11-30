@@ -1995,3 +1995,7 @@ label.check-row input[type='checkbox'] {
   border-color: var(--primary);
   background: var(--soft);
 }
+.btn-read.paused {
+  background: var(--hl);
+  border-color: var(--hl-strong);
+}

@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import { speech, useSpeaking, useSpeed, type Segment, type Speed } from '../speech';
+import { readingKey, speech, usePausedKey, useSpeaking, useSpeed, type Segment, type Speed } from '../speech';
 import { sentenceSegments, voiceFor, type Lang, type ReadMode } from '../model';
 
 /** Sentences the student can tap: tapping one reads only that sentence. */
@@ -30,18 +30,25 @@ export function SpeakText({
   );
 }
 
-/** The big "read to me" button. Pressing again while reading stops. */
+/**
+ * The big "read to me" button. While reading it is "stop"; after stopping it is "go on", which
+ * continues from the same place.
+ */
 export function ReadButton({
   segments,
   label = 'הַקְרִיאִי',
   className = '',
+  builtInOnly,
 }: {
   segments: Segment[];
   label?: string;
   className?: string;
+  builtInOnly?: boolean; // new text (her own answer): no ready-made files
 }) {
   const current = useSpeaking();
+  const pausedKey = usePausedKey();
   const active = current !== null && segments.some((s) => s.id === current);
+  const isPaused = !active && pausedKey !== null && pausedKey === readingKey(segments);
   if (segments.length === 0) {
     return (
       <div className={`no-read ${className}`}>
@@ -51,13 +58,13 @@ export function ReadButton({
   }
   return (
     <button
-      className={`btn btn-read ${active ? 'active' : ''} ${className}`}
-      onClick={() => (active ? speech.stop() : speech.speak(segments))}
+      className={`btn btn-read ${active ? 'active' : ''} ${isPaused ? 'paused' : ''} ${className}`}
+      onClick={() => (active ? speech.pause() : isPaused ? speech.resume() : speech.speak(segments, { builtInOnly }))}
     >
       <span className="icon" aria-hidden>
-        {active ? '⏹' : '🔊'}
+        {active ? '⏹' : isPaused ? '▶️' : '🔊'}
       </span>
-      {active ? 'עֲצִירָה' : label}
+      {active ? 'עֲצִירָה' : isPaused ? 'לְהַמְשִׁיךְ' : label}
     </button>
   );
 }

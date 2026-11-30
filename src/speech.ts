@@ -155,7 +155,7 @@ async function fileUrl(seg: Segment): Promise<string | null> {
 }
 
 /** Plays a file; resolves true when it played to the end (or was stopped), false if it could not play. */
-function playFile(url: string, my: number): Promise<boolean> {
+function playFile(url: string, my: number, startAt = 0): Promise<boolean> {
   return new Promise((resolve) => {
     const p = getPlayer();
     let started = false;
@@ -187,6 +187,18 @@ function playFile(url: string, my: number): Promise<boolean> {
       if (my !== token) finish(true); // stopped
     };
     p.src = url;
+    if (startAt > 0) {
+      // Going on after a pause: from the same place in the file.
+      const seek = () => {
+        try {
+          p.currentTime = startAt;
+        } catch {
+          /* not possible: from the start */
+        }
+      };
+      if (p.readyState >= 1) seek();
+      else p.addEventListener('loadedmetadata', seek, { once: true });
+    }
     p.defaultPlaybackRate = FILE_RATES[speed]; // Safari resets the rate when a new file loads
     p.playbackRate = FILE_RATES[speed];
     p.play().catch(() => {
@@ -196,6 +208,16 @@ function playFile(url: string, my: number): Promise<boolean> {
   });
 }
 let synthUnlocked = false;
+
+// ---- what is being read now, and what was paused (to go on from there) ----
+type SpeakOpts = { builtInOnly?: boolean; startIndex?: number; startTime?: number };
+let queue: { segments: Segment[]; opts: SpeakOpts } | null = null;
+let queueIndex = 0;
+let onFile = false; // the current sentence is a ready-made file (not the built-in voice)
+let paused: { segments: Segment[]; opts: SpeakOpts; index: number; time: number } | null = null;
+let pausedKey: string | null = null;
+/** Which reading a paused state belongs to: the ids of its sentences. */
+export const readingKey = (segments: Segment[]) => segments.map((s) => s.id).join('|');
 const bad = new Set<string>(); // files that failed to play: use the built-in voice for them
 
 function playSynth(seg: Segment, my: number): Promise<void> {
@@ -231,13 +253,16 @@ export const speech = {
   },
 
   /** Read a list of segments one after another, highlighting each. */
-  speak(segments: Segment[], opts: { builtInOnly?: boolean } = {}): Promise<{ files: number; builtIn: number }> {
+  speak(segments: Segment[], opts: SpeakOpts = {}): Promise<{ files: number; builtIn: number }> {
     const count = { files: 0, builtIn: 0 };
     // Without ready-made files, only the built-in voice is used (and it starts inside the tap).
     if (!fileVoices) opts = { ...opts, builtInOnly: true };
     const wasBusy = !!synth && (synth.speaking || synth.pending);
     this.stop();
     const my = ++token;
+    const from = Math.min(Math.max(opts.startIndex ?? 0, 0), Math.max(segments.length - 1, 0));
+    queue = { segments, opts: { builtInOnly: opts.builtInOnly } };
+    queueIndex = from;
     // The built-in voice must also start from a tap on the iPad: say "nothing" now, so it can
     // speak later if a file is missing.
     if (synth && !wasBusy && !opts.builtInOnly && !synthUnlocked) {
@@ -248,50 +273,85 @@ export const speech = {
     }
     // Sound must start inside the tap: play the first file at once if it is already in memory,
     // otherwise unlock the player with silence first.
-    const firstKey = segments[0] && !opts.builtInOnly ? fileKey(segments[0]) : null;
+    const firstKey = segments[from] && !opts.builtInOnly ? fileKey(segments[from]) : null;
     const firstUrl = firstKey ? urls.get(firstKey) : undefined;
-    const firstPlay = firstUrl ? (setCurrent(segments[0].id), playFile(firstUrl, my)) : null;
+    const firstPlay = firstUrl
+      ? (setCurrent(segments[from].id), (onFile = true), playFile(firstUrl, my, opts.startTime ?? 0))
+      : null;
     const unlocked = !firstPlay && !opts.builtInOnly ? unlock() : Promise.resolve();
     return (async () => {
       // Safari sometimes drops an utterance that is queued right after cancel().
       if (wasBusy) await new Promise((r) => setTimeout(r, 80));
       await unlocked;
-      for (const [i, seg] of segments.entries()) {
+      for (let i = from; i < segments.length; i++) {
+        const seg = segments[i];
         if (my !== token) return count;
-        if (i === 0 && firstPlay) {
+        queueIndex = i;
+        if (i === from && firstPlay) {
           if (await firstPlay) {
             count.files++;
             continue;
           }
           if (my !== token) return count;
           count.builtIn++;
+          onFile = false;
           await playSynth(seg, my);
           continue;
         }
         const url = opts.builtInOnly ? null : await fileUrl(seg);
         if (my !== token) return count;
         setCurrent(seg.id);
-        const played = url && !bad.has(url) ? await playFile(url, my) : false;
+        const ok = url && !bad.has(url);
+        onFile = !!ok;
+        const played = ok ? await playFile(url, my, i === from ? opts.startTime ?? 0 : 0) : false;
         if (played) count.files++;
         else if (my === token) {
           count.builtIn++;
+          onFile = false;
           await playSynth(seg, my);
         }
       }
       if (my === token) {
         activeUtterance = null;
+        queue = null;
         setCurrent(null);
       }
       return count;
     })();
   },
 
+  /**
+   * Stops, remembering where: "go on" continues from the same place in a ready-made file, or from
+   * the start of the sentence with the built-in voice.
+   */
+  pause() {
+    if (!queue || currentId === null) return this.stop();
+    const time = onFile && player ? Math.max(0, player.currentTime - 0.3) : 0;
+    const p = { segments: queue.segments, opts: queue.opts, index: queueIndex, time };
+    this.stop();
+    paused = p;
+    pausedKey = readingKey(p.segments);
+    emit();
+  },
+
+  /** Goes on from where pause() stopped. */
+  resume() {
+    if (!paused) return;
+    const p = paused;
+    void this.speak(p.segments, { ...p.opts, startIndex: p.index, startTime: p.time });
+  },
+
   stop() {
     token++;
     activeUtterance = null;
+    queue = null;
     if (synth && (synth.speaking || synth.pending)) synth.cancel();
     if (player && !player.paused) player.pause();
+    const hadPause = paused !== null;
+    paused = null;
+    pausedKey = null;
     if (currentId !== null) setCurrent(null);
+    else if (hadPause) emit();
   },
 
   getSpeed: () => speed,
@@ -314,6 +374,11 @@ export const speech = {
 
 export function useSpeaking(): string | null {
   return useSyncExternalStore(subscribe, () => currentId);
+}
+
+/** The reading that is paused (its readingKey), if any. */
+export function usePausedKey(): string | null {
+  return useSyncExternalStore(subscribe, () => pausedKey);
 }
 
 export function useSpeed(): Speed {

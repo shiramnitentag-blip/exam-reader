@@ -1,4 +1,6 @@
-import { speech, useSpeaking } from '../speech';
+import { useSpeaking, type Segment } from '../speech';
+import { ReadButton } from './Speak';
+import { paragraphs } from '../model';
 import type { Answer } from '../db';
 
 /** "Write with your voice": a big text box she fills using the iPad keyboard's microphone. */
@@ -12,7 +14,9 @@ export function Dictation({
   lang?: 'he' | 'en';
 }) {
   const segId = `typed-${answer.itemId}`;
-  const reading = useSpeaking() === segId;
+  const reading = useSpeaking()?.startsWith(segId) ?? false;
+  // Her own new text: read sentence by sentence (so "go on" continues from the sentence that stopped).
+  const segs: Segment[] = paragraphs(answer.text).flat().map((text, i) => ({ id: `${segId}-${i}`, text, lang }));
   const hasText = answer.text.trim().length > 0;
 
   return (
@@ -37,16 +41,7 @@ export function Dictation({
         }}
       />
       <div className="dictation-footer">
-        <button
-          className={`btn btn-read ${reading ? 'active' : ''}`}
-          disabled={!hasText}
-          onClick={() => (reading ? speech.stop() : speech.speak([{ id: segId, text: answer.text, lang }], { builtInOnly: true }) /* new text, no ready-made file */)}
-        >
-          <span className="icon" aria-hidden>
-            {reading ? '⏹' : '🔊'}
-          </span>
-          {reading ? 'עֲצִירָה' : 'הַקְרִיאִי לִי מָה כָּתַבְתִּי'}
-        </button>
+        {hasText && <ReadButton segments={segs} label="הַקְרִיאִי לִי מָה כָּתַבְתִּי" builtInOnly />}
         {hasText && <span className="saved-mark">✓ נִשְׁמַר</span>}
       </div>
     </div>
