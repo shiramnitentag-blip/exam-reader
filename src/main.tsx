@@ -7,6 +7,7 @@ import '@fontsource/noto-sans-hebrew/latin-700.css';
 import './styles.css';
 import App from './App';
 import { startUpdates } from './update';
+import { loadLexicon } from './lexicon';
 
 // If something breaks, show a message instead of an empty screen.
 class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
@@ -37,3 +38,4 @@ createRoot(document.getElementById('root')!).render(
 );
 (window as Window & { __appStarted?: boolean }).__appStarted = true;
 startUpdates();
+void loadLexicon(); // the pronunciation dictionary, before anything is read

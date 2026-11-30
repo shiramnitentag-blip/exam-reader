@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { db } from './db';
 import { SILENCE } from './tts/silence';
+import { applyLexicon } from './lexicon';
 
 /** text: what is shown; say: what the voice reads, if different (the vocalized version, for exact pronunciation). */
 export type Segment = { id: string; text: string; lang?: 'he' | 'en'; say?: string };
@@ -85,7 +86,8 @@ export function voiceLang(seg: Segment): 'he' | 'en' {
 }
 
 export function spokenText(seg: Segment): string {
-  const text = seg.say ?? seg.text;
+  // The pronunciation dictionary first (the teacher's "how to say it"), for both voices.
+  const text = applyLexicon(seg.say ?? seg.text);
   if (voiceLang(seg) === 'en') return text;
   return holamMale(text)
     .replace(/["'`‘’“”„׳״]/g, '') // quotes, geresh, gershayim

@@ -11,6 +11,8 @@ import { Upload } from './Upload';
 import { Review } from './Review';
 import { AnswersDetail, AnswersList } from './Answers';
 import { PrepareAudio } from './PrepareAudio';
+import { loadLexicon } from '../lexicon';
+import { LexiconScreen } from './LexiconScreen';
 import { mb, PreExamCheck } from './PreExamCheck';
 import { freeSpaceMB, LOW_SPACE_MB } from '../checks';
 import { loadTTSSettings, providerFor } from '../tts';
@@ -19,6 +21,7 @@ import { missingJobs } from '../tts/prepare';
 type View =
   | { name: 'home' }
   | { name: 'settings' }
+  | { name: 'lexicon' }
   | { name: 'upload' }
   | { name: 'review'; examId: string }
   | { name: 'answers' }
@@ -50,6 +53,7 @@ export function TeacherApp({ onExit }: { onExit: () => void }) {
     const space = await freeSpaceMB();
     setLowSpace(space && space.freeMB < LOW_SPACE_MB ? space.freeMB : null);
     const tts = await loadTTSSettings();
+    await loadLexicon(); // the files' names follow the dictionary
     const status: Record<string, number | null> = {};
     for (const ex of all) status[ex.id] = providerFor(tts) ? (await missingJobs(ex, tts)).length : null;
     setAudio(status);
@@ -66,6 +70,7 @@ export function TeacherApp({ onExit }: { onExit: () => void }) {
   }
 
   if (view.name === 'settings') return <Settings onBack={() => setView({ name: 'home' })} onHome={onExit} />;
+  if (view.name === 'lexicon') return <LexiconScreen onBack={() => setView({ name: 'home' })} onHome={onExit} />;
   if (view.name === 'answers')
     return <AnswersList onBack={() => setView({ name: 'home' })} onHome={onExit} onOpen={(id) => setView({ name: 'answer', examId: id })} />;
   if (view.name === 'answer') return <AnswersDetail examId={view.examId} onBack={() => setView({ name: 'answers' })} onHome={onExit} />;
@@ -96,6 +101,9 @@ export function TeacherApp({ onExit }: { onExit: () => void }) {
         <div className="header-tools">
           <button className="btn btn-small" onClick={() => setView({ name: 'answers' })}>
             📥 תְּשׁוּבוֹת
+          </button>
+          <button className="btn btn-small" onClick={() => setView({ name: 'lexicon' })}>
+            📖 מִלּוֹן הֲגִיָּה
           </button>
           <button className="btn btn-small" onClick={() => setView({ name: 'settings' })}>
             ⚙️ הַגְדָּרוֹת

@@ -2151,3 +2151,36 @@ label.check-row input[type='checkbox'] {
   flex: 1;
   min-width: 14em;
 }
+
+/* ---------- pronunciation dictionary ---------- */
+.lex-table {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lex-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 8px;
+  align-items: center;
+}
+.lex-head {
+  font-weight: 700;
+  color: var(--muted);
+}
+.lex-new {
+  border-top: 2px dashed var(--border);
+  padding-top: 10px;
+}
+.lex-actions {
+  display: flex;
+  gap: 6px;
+}
+@media (max-width: 700px) {
+  .lex-row {
+    grid-template-columns: 1fr 1fr;
+  }
+  .lex-actions {
+    grid-column: 1 / -1;
+  }
+}
