@@ -180,6 +180,7 @@ export function Recorder({
     mr.onerror = () => stopFor('error');
 
     mr.onstop = async () => {
+      speech.resetAudio(); // the microphone took the audio: the app's audio starts over at the next tap
       document.removeEventListener('visibilitychange', onHidden);
       window.removeEventListener('pagehide', onPageHide);
       stream.getTracks().forEach((t) => t.stop());

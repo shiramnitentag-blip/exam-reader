@@ -40,6 +40,12 @@ export function PreExamCheck({
       { key: 'old', title: 'אֵין תְּשׁוּבוֹת יְשָׁנוֹת בַּמִּבְחָן', state: 'wait' },
       { key: 'name', title: 'שֵׁם הַתַּלְמִידָה מֻגְדָּר', state: 'wait' },
       { key: 'keep', title: 'הַנְּתוּנִים מֻגָּנִים מִמְּחִיקָה', state: 'wait' },
+      {
+        key: 'dictation',
+        title: 'קוֹל אַחֲרֵי "לִכְתֹּב בְּקוֹל"',
+        state: 'warn',
+        detail: 'לִבְדֹּק בַּיָּד: לְהַכְתִּיב מִשְׁפָּט, "סִיַּמְתִּי לִכְתֹּב", וְ"הַקְרִיאִי" נִשְׁמָע. חָמֵשׁ פְּעָמִים בִּרְצִיפוּת.',
+      },
     ];
     setRows(list);
     const set = (key: string, r: Partial<Row>) => {

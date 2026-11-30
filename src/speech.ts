@@ -178,37 +178,51 @@ async function fileUrl(seg: Segment): Promise<string | null> {
   }
 }
 
-/** Plays a file; resolves true when it played to the end (or was stopped), false if it could not play. */
-function playFile(url: string, my: number, startAt = 0): Promise<boolean> {
+/**
+ * Plays a file. 'ok': played to the end (or was stopped). 'bad-file': the file itself is broken.
+ * 'no-sound': the iPad did not let it sound: play() refused, it never started, or it "plays" but
+ * the time does not move (this happens after iOS dictation takes the audio).
+ */
+type PlayResult = 'ok' | 'bad-file' | 'no-sound';
+function playFile(url: string, my: number, startAt = 0): Promise<PlayResult> {
   return new Promise((resolve) => {
     const p = getPlayer();
     let started = false;
-    const finish = (ok: boolean) => {
+    let moving = 0;
+    const finish = (r: PlayResult) => {
       clearTimeout(watchdog);
+      clearTimeout(moving);
       p.onended = null;
       p.onerror = null;
       p.onpause = null;
       p.onplaying = null;
-      resolve(ok);
+      resolve(r);
     };
-    // If the sound has not started after a few seconds, give up and use the built-in voice.
+    const silent = () => {
+      p.pause();
+      finish(my !== token ? 'ok' : 'no-sound');
+    };
+    // Not started after a few seconds: no sound.
     const watchdog = setTimeout(() => {
-      if (!started) {
-        p.pause();
-        finish(false);
-      }
+      if (!started) silent();
     }, 4000);
     p.onplaying = () => {
+      if (started) return;
       started = true;
+      // "Playing", but is the time moving? One second later it must have moved on.
+      const t0 = p.currentTime;
+      moving = window.setTimeout(() => {
+        if (my === token && !p.ended && p.currentTime - t0 < 0.05) silent();
+      }, 1000);
     };
-    p.onended = () => finish(true);
+    p.onended = () => finish('ok');
     p.onerror = () => {
-      if (my !== token) return finish(true);
+      if (my !== token) return finish('ok');
       bad.add(url);
-      finish(false);
+      finish('bad-file');
     };
     p.onpause = () => {
-      if (my !== token) finish(true); // stopped
+      if (my !== token) finish('ok'); // stopped
     };
     p.src = url;
     if (startAt > 0) {
@@ -226,13 +240,19 @@ function playFile(url: string, my: number, startAt = 0): Promise<boolean> {
     keepPitch(p);
     p.defaultPlaybackRate = FILE_RATES[speed]; // Safari resets the rate when a new file loads
     p.playbackRate = FILE_RATES[speed];
-    p.play().catch(() => {
-      if (my !== token) return finish(true);
-      finish(false);
-    });
+    p.play().catch(() => (my !== token ? finish('ok') : silent()));
   });
 }
+const bad = new Set<string>(); // files that failed to play: use the built-in voice for them
+
 let synthUnlocked = false;
+
+// ---- no sound (after iOS dictation or recording takes the audio) ----
+/** The reading that stopped because there was no sound, to go on from the "no sound?" button. */
+let noSound: { segments: Segment[]; opts: SpeakOpts; index: number } | null = null;
+/** After the button did not help either: ready-made files are skipped, the built-in voice reads. */
+let filesBroken = false;
+let afterButton = false;
 
 // ---- what is being read now, and what was paused (to go on from there) ----
 type SpeakOpts = { builtInOnly?: boolean; startIndex?: number; startTime?: number };
@@ -243,11 +263,11 @@ let paused: { segments: Segment[]; opts: SpeakOpts; index: number; time: number 
 let pausedKey: string | null = null;
 /** Which reading a paused state belongs to: the ids of its sentences. */
 export const readingKey = (segments: Segment[]) => segments.map((s) => s.id).join('|');
-const bad = new Set<string>(); // files that failed to play: use the built-in voice for them
 
-function playSynth(seg: Segment, my: number): Promise<void> {
+/** Says a sentence with the built-in voice. 'no-sound': it never started (the voice is stuck). */
+function playSynth(seg: Segment, my: number): Promise<'ok' | 'no-sound'> {
   return new Promise((resolve) => {
-    if (!synth || my !== token) return resolve();
+    if (!synth || my !== token) return resolve('ok');
     const u = new SpeechSynthesisUtterance(spokenText(seg));
     if (voiceLang(seg) === 'en') {
       u.lang = 'en-US';
@@ -257,11 +277,46 @@ function playSynth(seg: Segment, my: number): Promise<void> {
       if (voice) u.voice = voice;
     }
     u.rate = RATES[speed];
-    u.onend = () => resolve();
-    u.onerror = () => resolve();
+    let started = false;
+    let done = false;
+    const end = (r: 'ok' | 'no-sound') => {
+      if (done) return;
+      done = true;
+      clearTimeout(watchdog);
+      resolve(r);
+    };
+    const watchdog = setTimeout(() => {
+      if (!started && my === token) {
+        synth.cancel();
+        end('no-sound');
+      }
+    }, 3000);
+    u.onstart = () => (started = true);
+    u.onend = () => end('ok');
+    u.onerror = () => end('ok');
     activeUtterance = u;
     synth.speak(u);
   });
+}
+
+/** After the iPad took the audio: stop everything and drop the player (a new one comes with the next tap). */
+function resetAudio() {
+  if (player) {
+    player.onended = player.onerror = player.onpause = player.onplaying = null;
+    try {
+      player.pause();
+      player.removeAttribute('src');
+      player.load();
+    } catch {
+      /* already gone */
+    }
+    player = null; // the next "read" makes a new one inside the tap, and unlocks it
+  }
+  synthUnlocked = false;
+  if (synth) {
+    synth.cancel();
+    synth.resume?.();
+  }
 }
 
 export const speech = {
@@ -280,10 +335,17 @@ export const speech = {
   /** Read a list of segments one after another, highlighting each. */
   speak(segments: Segment[], opts: SpeakOpts = {}): Promise<{ files: number; builtIn: number }> {
     const count = { files: 0, builtIn: 0 };
-    // Without ready-made files, only the built-in voice is used (and it starts inside the tap).
-    if (!fileVoices) opts = { ...opts, builtInOnly: true };
+    const fromButton = afterButton;
+    afterButton = false;
+    // Without ready-made files (or when they cannot sound), only the built-in voice is used.
+    if (!fileVoices || filesBroken) opts = { ...opts, builtInOnly: true };
     const wasBusy = !!synth && (synth.speaking || synth.pending);
     this.stop();
+    // A fresh start for the built-in voice each time (it can get stuck after dictation).
+    if (synth) {
+      synth.cancel();
+      synth.resume?.();
+    }
     const my = ++token;
     const from = Math.min(Math.max(opts.startIndex ?? 0, 0), Math.max(segments.length - 1, 0));
     queue = { segments, opts: { builtInOnly: opts.builtInOnly } };
@@ -308,6 +370,17 @@ export const speech = {
       // Safari sometimes drops an utterance that is queued right after cancel().
       if (wasBusy) await new Promise((r) => setTimeout(r, 80));
       await unlocked;
+      // No sound: try once more by itself; then the "no sound?" button; after the button, if the
+      // files still do not sound, the built-in voice reads.
+      let retried = false;
+      let firstUsed = false;
+      const stopForNoSound = (i: number) => {
+        noSound = { segments, opts: { builtInOnly: opts.builtInOnly }, index: i };
+        token++;
+        queue = null;
+        setCurrent(null);
+        emit();
+      };
       for (let i = from; i < segments.length; i++) {
         const seg = segments[i];
         if (my !== token) return count;
@@ -316,29 +389,42 @@ export const speech = {
           if (my !== token) return count;
         }
         queueIndex = i;
-        if (i === from && firstPlay) {
-          if (await firstPlay) {
-            count.files++;
-            continue;
-          }
+        let result: PlayResult;
+        if (i === from && firstPlay && !firstUsed) {
+          firstUsed = true;
+          result = await firstPlay;
+        }
+        else {
+          const url = opts.builtInOnly ? null : await fileUrl(seg);
           if (my !== token) return count;
-          count.builtIn++;
-          onFile = false;
-          await playSynth(seg, my);
+          setCurrent(seg.id);
+          const ok = url && !bad.has(url);
+          onFile = !!ok;
+          result = ok ? await playFile(url, my, i === from ? opts.startTime ?? 0 : 0) : 'bad-file';
+        }
+        if (my !== token) return count;
+        if (result === 'no-sound' && !retried) {
+          retried = true;
+          getPlayer().load(); // wake the player and try this sentence again
+          i--;
           continue;
         }
-        const url = opts.builtInOnly ? null : await fileUrl(seg);
-        if (my !== token) return count;
-        setCurrent(seg.id);
-        const ok = url && !bad.has(url);
-        onFile = !!ok;
-        const played = ok ? await playFile(url, my, i === from ? opts.startTime ?? 0 : 0) : false;
-        if (played) count.files++;
-        else if (my === token) {
-          count.builtIn++;
-          onFile = false;
-          await playSynth(seg, my);
+        if (result === 'no-sound' && !fromButton) return stopForNoSound(i), count;
+        if (result === 'no-sound') filesBroken = true; // the button did not help: the built-in voice reads
+        if (result === 'ok') {
+          count.files++;
+          continue;
         }
+        count.builtIn++;
+        onFile = false;
+        setCurrent(seg.id);
+        let said = await playSynth(seg, my);
+        if (said === 'no-sound' && my === token) {
+          synth?.cancel();
+          synth?.resume?.();
+          said = await playSynth(seg, my);
+        }
+        if (said === 'no-sound' && my === token) return stopForNoSound(i), count;
       }
       if (my === token) {
         activeUtterance = null;
@@ -374,6 +460,10 @@ export const speech = {
     token++;
     activeUtterance = null;
     queue = null;
+    if (noSound) {
+      noSound = null;
+      emit();
+    }
     if (synth && (synth.speaking || synth.pending)) synth.cancel();
     if (player && !player.paused) player.pause();
     const hadPause = paused !== null;
@@ -381,6 +471,22 @@ export const speech = {
     pausedKey = null;
     if (currentId !== null) setCurrent(null);
     else if (hadPause) emit();
+  },
+
+  /** iOS dictation or recording took the audio: start the audio over at the next tap. */
+  resetAudio() {
+    this.stop();
+    resetAudio();
+  },
+
+  /** The "no sound?" button (a tap): new audio, and go on from the sentence that had no sound. */
+  noSoundTap() {
+    const n = noSound;
+    noSound = null;
+    resetAudio();
+    if (!n) return emit();
+    afterButton = true;
+    void this.speak(n.segments, { ...n.opts, startIndex: n.index });
   },
 
   getSpeed: () => speed,
@@ -406,6 +512,11 @@ export function useSpeaking(): string | null {
   return useSyncExternalStore(subscribe, () => currentId);
 }
 
+/** True while a reading stopped for lack of sound (the "no sound?" button shows). */
+export function useNoSound(): boolean {
+  return useSyncExternalStore(subscribe, () => noSound !== null);
+}
+
 /** The reading that is paused (its readingKey), if any. */
 export function usePausedKey(): string | null {
   return useSyncExternalStore(subscribe, () => pausedKey);
@@ -420,6 +531,13 @@ export function useSpeakingAny(ids: string[]): boolean {
   const cur = useSpeaking();
   return cur !== null && ids.includes(cur);
 }
+
+// Back in the app (after Siri, a call, another app): if nothing is being read or paused, the audio
+// starts over at the next tap, in case the iPad took it meanwhile.
+if (typeof document !== 'undefined')
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && currentId === null && !paused) resetAudio();
+  });
 
 // Look for a Hebrew voice. This must stay at the end of the file: on iPad the voices
 // are ready immediately, and pickVoice() uses the store defined above.

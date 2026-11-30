@@ -8,6 +8,7 @@ import { Home } from './student/Home';
 import { examStatus, type ExamStatus } from './student/status';
 import { TeacherApp, getActiveExamId } from './teacher/TeacherApp';
 import { speech } from './speech';
+import { NoSoundButton } from './components/NoSound';
 import { loadTTSSettings } from './tts';
 
 type Mode = 'home' | 'exam' | 'teacher';
@@ -55,9 +56,16 @@ export default function App() {
   if (exam === undefined) return <div className="boot-msg">טוֹעֶנֶת…</div>;
 
   if (mode === 'exam' && exam && (status === 'new' || status === 'progress'))
-    return <StudentApp key={exam.id} exam={exam} entry={fresh ? 'new' : status} onHome={toHome} />;
+    return (
+      <>
+        <StudentApp key={exam.id} exam={exam} entry={fresh ? 'new' : status} onHome={toHome} />
+        <NoSoundButton />
+      </>
+    );
 
   return (
+    <>
+    <NoSoundButton />
     <Home
       exam={exam}
       status={exam ? status : 'none'}
@@ -76,5 +84,6 @@ export default function App() {
         setMode('teacher');
       }}
     />
+    </>
   );
 }

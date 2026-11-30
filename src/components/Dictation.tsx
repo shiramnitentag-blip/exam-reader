@@ -1,4 +1,4 @@
-import { useSpeaking, type Segment } from '../speech';
+import { speech, useSpeaking, type Segment } from '../speech';
 import { ReadButton } from './Speak';
 import { paragraphs, scriptRuns } from '../model';
 import type { Answer } from '../db';
@@ -44,8 +44,19 @@ export function Dictation({
           const text = e.target.value;
           update((a) => ({ ...a, text }));
         }}
+        // iOS dictation takes the audio; when she leaves the box, the app's audio starts over.
+        onBlur={() => speech.resetAudio()}
       />
       <div className="dictation-footer">
+        <button
+          className="btn done-writing"
+          onClick={() => {
+            (document.activeElement as HTMLElement | null)?.blur?.(); // closes the keyboard
+            speech.resetAudio();
+          }}
+        >
+          ✓ סִיַּמְתִּי לִכְתֹּב
+        </button>
         {hasText && <ReadButton segments={segs} label="הַקְרִיאִי לִי מָה כָּתַבְתִּי" builtInOnly />}
         {hasText && <span className="saved-mark">✓ נִשְׁמַר</span>}
       </div>
