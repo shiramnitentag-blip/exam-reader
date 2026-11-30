@@ -10,7 +10,9 @@ import {
   wordsWithoutNikud,
   newId,
   sameWords,
+  speaksDifferently,
   splitNikudAt,
+  sayOf,
   type Exam,
   type Item,
   type Lang,
@@ -52,6 +54,7 @@ export function Review({
   const [preparing, setPreparing] = useState(false);
   const [nikudTick, setNikudTick] = useState(0);
   const [voiceNote, setVoiceNote] = useState('');
+  const [attentionOnly, setAttentionOnly] = useState(false);
 
   // After the teacher picks another nikud for a word, make that sentence's voice file again
   // (only the few files that are now missing; a whole exam is prepared with "Prepare for exam").
@@ -202,6 +205,14 @@ export function Review({
   }
 
   const flaggedCount = exam.items.filter((it) => it.reveals).length;
+  // "Only what needs attention": flagged, warnings, fallback nikud, or read differently from what is shown.
+  const shownInstructions = exam.instructions.map((b, bi) => ({ b, bi })).filter(({ b }) => !attentionOnly || txtAttention(b.text));
+  const shownPassages = exam.passages.map((p, pi) => ({ p, pi })).filter(({ p }) => !attentionOnly || passageAttention(p));
+  const shownItems = exam.items.map((it, i) => ({ it, i })).filter(({ it }) => !attentionOnly || itemAttention(it));
+  const attentionCount =
+    exam.instructions.filter((b) => txtAttention(b.text)).length +
+    exam.passages.filter(passageAttention).length +
+    exam.items.filter(itemAttention).length;
   const isActive = exam.id === activeId;
 
   return (
@@ -263,63 +274,80 @@ export function Review({
             )}
           </div>
 
-          {exam.instructions.length > 0 && (
+          <div className="review-filter">
+            <button
+              className={`btn ${attentionOnly ? 'btn-primary' : ''}`}
+              aria-pressed={attentionOnly}
+              onClick={() => setAttentionOnly((x) => !x)}
+            >
+              {attentionOnly ? '✓ ' : ''}רַק מָה שֶׁדּוֹרֵשׁ תְּשׂוּמַת לֵב ({attentionCount})
+            </button>
+            <span className="help">נְגִיעָה בְּמִלָּה מְנֻקֶּדֶת: נִקּוּד אַחֵר לַמִּלָּה. ✏️: עֲרִיכַת הַטֶּקְסְט.</span>
+          </div>
+          {attentionOnly && attentionCount === 0 && <div className="notice ok">✅ אֵין פְּרִיטִים שֶׁדּוֹרְשִׁים תְּשׂוּמַת לֵב.</div>}
+
+          {shownInstructions.length > 0 && (
             <section>
               <h2 className="section-title">הַנְחָיוֹת כְּלָלִיּוֹת</h2>
-              {exam.instructions.map((b, bi) => (
-                <div key={b.id} className="card review-card">
-                  <div className="card-tools">
-                    <PlayButton id={`rev-${b.id}`} segs={() => segmentsFor(b.text.nikud ?? b.text.text, `rev-${b.id}`, b.lang, 'normal')} />
-                    <LangSelect value={b.lang} onChange={(l) => change((e) => (e.instructions[bi].lang = l))} />
-                    <button
-                      className="btn btn-small btn-danger-outline"
-                      onClick={() => change((e) => e.instructions.splice(bi, 1))}
-                    >
-                      🗑️
-                    </button>
-                  </div>
-                  <TxtEditor value={b.text} lang={b.lang} onChange={(t) => change((e) => (e.instructions[bi].text = t))} />
-                </div>
+              {shownInstructions.map(({ b, bi }) => (
+                <BlockCard
+                  key={b.id}
+                  title=""
+                  playSegs={() => segmentsFor(b.text.nikud ?? b.text.text, `rev-${b.id}`, b.lang, 'normal', sayOf(b.text))}
+                  playId={`rev-${b.id}`}
+                  lang={b.lang}
+                  onLang={(l) => change((e) => (e.instructions[bi].lang = l))}
+                  onDelete={() => change((e) => e.instructions.splice(bi, 1))}
+                  render={(editing) => (
+                    <TxtView value={b.text} lang={b.lang} editing={editing} onChange={(t) => change((e) => (e.instructions[bi].text = t))} />
+                  )}
+                />
               ))}
             </section>
           )}
 
-          {exam.passages.length > 0 && (
+          {shownPassages.length > 0 && (
             <section>
               <h2 className="section-title">קִטְעֵי קְרִיאָה</h2>
-              {exam.passages.map((p, pi) => (
-                <div key={p.id} className="card review-card">
-                  <div className="card-tools">
-                    <PlayButton
-                      id={`rev-${p.id}`}
-                      segs={() => [
-                        ...segmentsFor(p.title.nikud ?? p.title.text, `rev-${p.id}`, p.lang, 'normal'),
-                        ...segmentsFor(p.body.nikud ?? p.body.text, `rev-${p.id}`, p.lang, 'normal'),
-                      ]}
-                    />
-                    <LangSelect value={p.lang} onChange={(l) => change((e) => (e.passages[pi].lang = l))} />
-                  </div>
-                  <TxtEditor label="כּוֹתֶרֶת" value={p.title} lang={p.lang} onChange={(t) => change((e) => (e.passages[pi].title = t))} />
-                  <TxtEditor label="הַקֶּטַע" value={p.body} lang={p.lang} big onChange={(t) => change((e) => (e.passages[pi].body = t))} />
-                  <MediaEditor
-                    examId={exam.id}
-                    media={p.media ?? []}
-                    lang={p.lang}
-                    hasStem={false}
-                    missing={p.missingFigures}
-                    canCrop={hasSource}
-                    onChange={(m) => change((e) => (e.passages[pi].media = m))}
-                    onMissingChange={(m) => change((e) => (e.passages[pi].missingFigures = m))}
-                    onCrop={() => setCropFor(p.id)}
-                  />
-                </div>
+              {shownPassages.map(({ p, pi }) => (
+                <BlockCard
+                  key={p.id}
+                  title={p.title.text || `קֶטַע ${pi + 1}`}
+                  playId={`rev-${p.id}`}
+                  playSegs={() => [
+                    ...segmentsFor(p.title.nikud ?? p.title.text, `rev-${p.id}-t`, p.lang, 'normal', sayOf(p.title)),
+                    ...segmentsFor(p.body.nikud ?? p.body.text, `rev-${p.id}`, p.lang, 'normal', sayOf(p.body)),
+                  ]}
+                  lang={p.lang}
+                  onLang={(l) => change((e) => (e.passages[pi].lang = l))}
+                  render={(editing) => (
+                    <>
+                      <TxtView label="כּוֹתֶרֶת" value={p.title} lang={p.lang} editing={editing} onChange={(t) => change((e) => (e.passages[pi].title = t))} />
+                      <TxtView label="הַקֶּטַע" value={p.body} lang={p.lang} big editing={editing} onChange={(t) => change((e) => (e.passages[pi].body = t))} />
+                      <MediaEditor
+                        examId={exam.id}
+                        media={p.media ?? []}
+                        lang={p.lang}
+                        hasStem={false}
+                        missing={p.missingFigures}
+                        canCrop={hasSource}
+                        editing={editing}
+                        onChange={(m) => change((e) => (e.passages[pi].media = m))}
+                        onMissingChange={(m) => change((e) => (e.passages[pi].missingFigures = m))}
+                        onCrop={() => setCropFor(p.id)}
+                      />
+                    </>
+                  )}
+                />
               ))}
             </section>
           )}
 
           <section>
-            <h2 className="section-title">שְׁאֵלוֹת ({exam.items.length})</h2>
-            {exam.items.map((it, i) => (
+            <h2 className="section-title">
+              שְׁאֵלוֹת ({attentionOnly ? `${shownItems.length} מִתּוֹךְ ${exam.items.length}` : exam.items.length})
+            </h2>
+            {shownItems.map(({ it, i }) => (
               <ItemCard
                 key={it.id}
                 item={it}
@@ -472,13 +500,34 @@ function rowsFor(text: string, min: number) {
   return Math.max(min, Math.min(14, Math.ceil(text.length / 60) + (text.match(/\n/g)?.length ?? 0)));
 }
 
-/** Edits a text and, if it has one, its vocalized version. */
-function TxtEditor({
+// ---------- what needs the teacher's attention ----------
+
+const txtAttention = (t: Txt | undefined) => !!t && (!!t.nikudFallback || speaksDifferently(t));
+const mediaTexts = (m: Exam['items'][number]['media']) =>
+  (m ?? []).flatMap((x) => (x.kind === 'table' ? [x.table.caption, ...x.table.headers, ...x.table.rows.flat()] : [x.caption]));
+function itemAttention(it: Item) {
+  return (
+    it.reveals ||
+    !!it.sourceWarning ||
+    !!it.missingFigures?.length ||
+    [it.stem, it.text, ...it.options, ...mediaTexts(it.media)].some(txtAttention)
+  );
+}
+function passageAttention(p: Exam['passages'][number]) {
+  return !!p.missingFigures?.length || [p.title, p.body, ...mediaTexts(p.media)].some(txtAttention);
+}
+
+/**
+ * One text, shown once: the vocalized version, each word tappable for another nikud. In edit mode:
+ * the text, its vocalized version, and (optional) how it is read.
+ */
+function TxtView({
   value,
   onChange,
   lang,
   label,
   big = false,
+  editing,
   textRef,
 }: {
   value: Txt;
@@ -486,38 +535,153 @@ function TxtEditor({
   lang: Lang;
   label?: string;
   big?: boolean;
+  editing: boolean;
   textRef?: React.Ref<HTMLTextAreaElement>;
 }) {
   const dir = lang === 'en' ? 'ltr' : 'rtl';
+  const [editSpeak, setEditSpeak] = useState(false);
   const mismatch = value.nikud !== undefined && !sameWords(value.text, value.nikud);
+  const shown = value.nikud ?? value.text;
+
+  if (editing)
+    return (
+      <div className="txt-editor">
+        {label && <div className="field-label">{label}</div>}
+        <textarea
+          ref={textRef}
+          className="edit-area"
+          dir={dir}
+          rows={rowsFor(value.text, big ? 5 : 2)}
+          value={value.text}
+          onChange={(e) => onChange({ ...value, text: e.target.value })}
+        />
+        {value.nikud !== undefined && (
+          <>
+            <div className="field-label small">מְנֻקָּד</div>
+            <textarea
+              className="edit-area nikud"
+              dir={dir}
+              rows={rowsFor(value.nikud, big ? 5 : 2)}
+              value={value.nikud}
+              onChange={(e) => onChange({ ...value, nikud: e.target.value })}
+            />
+            {mismatch && <div className="warn">⚠️ הַמִּלִּים בַּגִּרְסָה הַמְּנֻקֶּדֶת שׁוֹנוֹת מֵהַמָּקוֹר. בִּדְקִי.</div>}
+            {!mismatch && wordsWithoutNikud(value.nikud) > 0 && (
+              <div className="help">{wordsWithoutNikud(value.nikud)} מִלִּים בְּלִי נִקּוּד</div>
+            )}
+          </>
+        )}
+        <SpeakField value={value} onChange={onChange} dir={dir} />
+      </div>
+    );
+
   return (
-    <div className="txt-editor">
-      {label && <div className="field-label">{label}</div>}
-      <textarea
-        ref={textRef}
-        className="edit-area"
-        dir={dir}
-        rows={rowsFor(value.text, big ? 5 : 2)}
-        value={value.text}
-        onChange={(e) => onChange({ ...value, text: e.target.value })}
-      />
-      {value.nikud !== undefined && (
-        <>
-          <div className="field-label small">מְנֻקָּד</div>
-          <textarea
-            className="edit-area nikud"
-            dir={dir}
-            rows={rowsFor(value.nikud, big ? 5 : 2)}
-            value={value.nikud}
-            onChange={(e) => onChange({ ...value, nikud: e.target.value })}
-          />
-          {mismatch && <div className="warn">⚠️ הַמִּלִּים בַּגִּרְסָה הַמְּנֻקֶּדֶת שׁוֹנוֹת מֵהַמָּקוֹר. בִּדְקִי.</div>}
-          {!mismatch && wordsWithoutNikud(value.nikud) > 0 && (
-            <div className="help">{wordsWithoutNikud(value.nikud)} מִלִּים בְּלִי נִקּוּד</div>
-          )}
-          {!mismatch && lang === 'he' && <WordPicker vocalized={value.nikud} onChange={(nikud) => onChange({ ...value, nikud })} />}
-        </>
+    <div className="txt-view">
+      {label && <div className="field-label small">{label}</div>}
+      {!shown.trim() ? (
+        <div className="help">(רֵיק)</div>
+      ) : lang === 'he' && !mismatch ? (
+        <WordPicker vocalized={shown} onChange={(nikud) => onChange({ ...value, nikud })} />
+      ) : (
+        <div className="txt-plain" dir={dir}>
+          {shown}
+        </div>
       )}
+      {mismatch && <div className="warn">⚠️ הַמִּלִּים בַּגִּרְסָה הַמְּנֻקֶּדֶת שׁוֹנוֹת מֵהַמָּקוֹר. ✏️ לִבְדִיקָה.</div>}
+      {value.nikudFallback && <div className="tag-note">נִקּוּד בַּשִּׁיטָה הַחֲלוּפִית (Claude)</div>}
+      {speaksDifferently(value) &&
+        (editSpeak ? (
+          <SpeakField value={value} onChange={onChange} dir={dir} onDone={() => setEditSpeak(false)} />
+        ) : (
+          <div className="speak-line">
+            <span>
+              🔊 מֻקְרָא כָּךְ: <span dir={dir}>{value.speak}</span>
+            </span>
+            <button className="btn btn-small" onClick={() => setEditSpeak(true)} aria-label="עריכת ההקראה">
+              ✏️
+            </button>
+          </div>
+        ))}
+    </div>
+  );
+}
+
+/** "How it is read" (optional): only when it should differ from the shown text. */
+function SpeakField({ value, onChange, dir, onDone }: { value: Txt; onChange: (t: Txt) => void; dir: string; onDone?: () => void }) {
+  return (
+    <div className="speak-field">
+      <div className="field-label small">אֵיךְ זֶה מֻקְרָא (לֹא חוֹבָה, רַק אִם צָרִיךְ אַחֶרֶת)</div>
+      <div className="key-row">
+        <input
+          className="text-input"
+          dir={dir}
+          value={value.speak ?? ''}
+          placeholder="כְּמוֹ הַטֶּקְסְט"
+          onChange={(e) => onChange({ ...value, speak: e.target.value || undefined })}
+        />
+        {value.speak && (
+          <button className="btn btn-small" onClick={() => onChange({ ...value, speak: undefined })}>
+            ↺ כְּמוֹ הַטֶּקְסְט
+          </button>
+        )}
+        {onDone && (
+          <button className="btn btn-small" onClick={onDone}>
+            ✓
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Instructions and passages: shown once, with play, edit and a "more" menu. */
+function BlockCard({
+  title,
+  playId,
+  playSegs,
+  lang,
+  onLang,
+  onDelete,
+  render,
+}: {
+  title: string;
+  playId: string;
+  playSegs: () => ReturnType<typeof segmentsFor>;
+  lang: Lang;
+  onLang: (l: Lang) => void;
+  onDelete?: () => void;
+  render: (editing: boolean) => React.ReactNode;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
+  return (
+    <div className="card review-card">
+      <div className="card-head">
+        <span className="card-head-title">{title}</span>
+        <PlayButton id={playId} segs={playSegs} />
+        <button className={`btn btn-small ${editing ? 'btn-primary' : ''}`} onClick={() => setEditing((x) => !x)}>
+          {editing ? '✓ סִיּוּם' : '✏️ עֲרִיכָה'}
+        </button>
+        <button className={`btn btn-small ${more ? 'active' : ''}`} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+          ⋯ עוֹד
+        </button>
+      </div>
+      {more && (
+        <div className="more-menu">
+          <div className="settings-row">
+            <span className="setting-name">שָׂפָה:</span>
+            <LangSelect value={lang} onChange={onLang} />
+          </div>
+          {onDelete && (
+            <div className="card-actions">
+              <button className="btn btn-small btn-danger-outline" onClick={onDelete}>
+                🗑️ מְחִיקָה
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {render(editing)}
     </div>
   );
 }
@@ -627,120 +791,174 @@ function ItemCard({
     }
   }
   const dir = item.lang === 'en' ? 'ltr' : 'rtl';
+  const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
+
+  function doSplit() {
+    if (!editing) {
+      setEditing(true);
+      setSplitHint(true);
+      return;
+    }
+    const ta = textRef.current;
+    const pos = ta ? ta.selectionStart : 0;
+    const text = item.text.text;
+    if (!ta || pos <= 0 || pos >= text.length || !text.slice(0, pos).trim() || !text.slice(pos).trim()) {
+      setSplitHint(true);
+      ta?.focus();
+      return;
+    }
+    setSplitHint(false);
+    onSplit(pos);
+  }
 
   return (
     <div className={`card review-card item-card ${item.reveals ? 'flagged' : ''}`}>
-      <div className="card-tools">
+      <div className="card-head">
         <input
           className="text-input label-input"
           value={item.label}
           aria-label="מספר השאלה"
           onChange={(e) => onChange((it) => (it.label = e.target.value))}
         />
+        <span className="kind-tag">{item.kind === 'choice' ? 'אֲמֶרִיקָאִית' : 'פְּתוּחָה'}</span>
         <PlayButton id={item.id} segs={() => itemSegments(item)} />
-        <Segmented
-          value={item.kind}
-          options={[
-            { value: 'open', label: 'פְּתוּחָה' },
-            { value: 'choice', label: 'אֲמֶרִיקָאִית' },
-          ]}
-          onChange={(k) =>
-            onChange((it) => {
-              it.kind = k;
-              if (k === 'choice' && it.options.length === 0) it.options = [{ text: '' }, { text: '' }];
-            })
-          }
-        />
-        <LangSelect value={item.lang} onChange={(l) => onChange((it) => (it.lang = l))} />
-        <select
-          className="select"
-          value={item.passageId ?? ''}
-          aria-label="קטע קריאה"
-          onChange={(e) => onChange((it) => (it.passageId = e.target.value || null))}
-        >
-          <option value="">בְּלִי קֶטַע</option>
-          {passages.map((p) => (
-            <option key={p.id} value={p.id}>
-              📖 {p.title}
-            </option>
-          ))}
-        </select>
+        <button className={`btn btn-small ${editing ? 'btn-primary' : ''}`} onClick={() => setEditing((x) => !x)}>
+          {editing ? '✓ סִיּוּם' : '✏️ עֲרִיכָה'}
+        </button>
+        <button className={`btn btn-small ${more ? 'active' : ''}`} aria-expanded={more} onClick={() => setMore((x) => !x)}>
+          ⋯ עוֹד
+        </button>
       </div>
+
+      {more && (
+        <div className="more-menu">
+          <div className="settings-row">
+            <span className="setting-name">סוּג:</span>
+            <Segmented
+              value={item.kind}
+              options={[
+                { value: 'open', label: 'פְּתוּחָה' },
+                { value: 'choice', label: 'אֲמֶרִיקָאִית' },
+              ]}
+              onChange={(k) =>
+                onChange((it) => {
+                  it.kind = k;
+                  if (k === 'choice' && it.options.length === 0) it.options = [{ text: '' }, { text: '' }];
+                })
+              }
+            />
+          </div>
+          <div className="settings-row">
+            <span className="setting-name">קֶטַע:</span>
+            <select
+              className="select"
+              value={item.passageId ?? ''}
+              aria-label="קטע קריאה"
+              onChange={(e) => onChange((it) => (it.passageId = e.target.value || null))}
+            >
+              <option value="">בְּלִי קֶטַע</option>
+              {passages.map((p) => (
+                <option key={p.id} value={p.id}>
+                  📖 {p.title}
+                </option>
+              ))}
+            </select>
+            <span className="setting-name">שָׂפָה:</span>
+            <LangSelect value={item.lang} onChange={(l) => onChange((it) => (it.lang = l))} />
+          </div>
+          <div className="settings-row">
+            <span className="setting-name">נִקּוּד:</span>
+            <Segmented
+              value={item.useNikud && hasNikud ? 'on' : 'off'}
+              disabled={!hasNikud}
+              options={[
+                { value: 'on', label: 'כֵּן' },
+                { value: 'off', label: 'לֹא' },
+              ]}
+              onChange={(v) => onChange((it) => (it.useNikud = v === 'on'))}
+            />
+            {item.lang === 'he' && (
+              <button className="btn btn-small" onClick={vocalize} disabled={nikudState.busy}>
+                {nikudState.busy ? '⏳ מְנַקֶּדֶת…' : hasNikud ? '✨ לְנַקֵּד שׁוּב' : '✨ לְנַקֵּד'}
+              </button>
+            )}
+          </div>
+          <div className="settings-row">
+            <span className="setting-name">הַקְרָאָה:</span>
+            <Segmented value={item.readMode} options={READ_MODES} onChange={(m) => onChange((it) => (it.readMode = m))} />
+          </div>
+          <label className="check-row small">
+            <input type="checkbox" checked={item.reveals} onChange={(e) => onChange((it) => (it.reveals = e.target.checked))} />
+            <span>סִמּוּן: שְׁאֵלָה שֶׁעֲלוּלָה לַחְשֹׂף תְּשׁוּבָה</span>
+          </label>
+          <div className="card-actions">
+            <button className="btn btn-small" onClick={() => onMove(-1)} disabled={index === 0}>
+              ⬆️ לְמַעְלָה
+            </button>
+            <button className="btn btn-small" onClick={() => onMove(1)} disabled={index === total - 1}>
+              ⬇️ לְמַטָּה
+            </button>
+            <button className="btn btn-small" onMouseDown={(e) => e.preventDefault()} onClick={doSplit}>
+              ✂️ פִּצּוּל
+            </button>
+            <button className="btn btn-small" onClick={onMergeNext} disabled={index === total - 1}>
+              🔗 אִחוּד עִם הַבָּאָה
+            </button>
+            <button className="btn btn-small btn-danger-outline" onClick={onDelete}>
+              🗑️ מְחִיקָה
+            </button>
+          </div>
+        </div>
+      )}
+      {nikudState.msg && (
+        <div className={nikudState.error ? 'warn' : 'help'} style={{ whiteSpace: 'pre-line' }}>
+          {nikudState.msg}
+        </div>
+      )}
 
       {item.reveals && (
         <div className="flag-banner">
-          🟡 <b>עֲלוּלָה לַחְשֹׂף תְּשׁוּבָה.</b> {item.revealReason ?? ''} כְּדַאי לִשְׁקֹל "אִיּוּת אוֹת-אוֹת" אוֹ "בְּלִי הַקְרָאָה".
+          🟡 <b>עֲלוּלָה לַחְשֹׂף תְּשׁוּבָה.</b> {item.revealReason ?? ''} כְּדַאי לִשְׁקֹל "אִיּוּת אוֹת-אוֹת" אוֹ "בְּלִי הַקְרָאָה" (בְּ"עוֹד").
         </div>
       )}
       {item.sourceWarning && <div className="warn">⚠️ הַטֶּקְסְט לֹא נִמְצָא מִלָּה בְּמִלָּה בַּקֹּבֶץ הַמְּקוֹרִי. בִּדְקִי אוֹתוֹ.</div>}
-
-      <div className="settings-row">
-        <span className="setting-name">נִקּוּד:</span>
-        <Segmented
-          value={item.useNikud && hasNikud ? 'on' : 'off'}
-          disabled={!hasNikud}
-          options={[
-            { value: 'on', label: 'כֵּן' },
-            { value: 'off', label: 'לֹא' },
-          ]}
-          onChange={(v) => onChange((it) => (it.useNikud = v === 'on'))}
-        />
-        {!hasNikud && <span className="help">(אֵין נִקּוּד לַשְּׁאֵלָה הַזֹּאת)</span>}
-        {item.lang === 'he' && (
-          <button className="btn btn-small" onClick={vocalize} disabled={nikudState.busy}>
-            {nikudState.busy ? '⏳ מְנַקֶּדֶת…' : hasNikud ? '✨ לְנַקֵּד שׁוּב' : '✨ לְנַקֵּד'}
-          </button>
-        )}
-        {nikudState.msg && <span className={nikudState.error ? 'warn' : 'help'} style={{ whiteSpace: 'pre-line' }}>{nikudState.msg}</span>}
-      </div>
-      <div className="settings-row">
-        <span className="setting-name">הַקְרָאָה:</span>
-        <Segmented value={item.readMode} options={READ_MODES} onChange={(m) => onChange((it) => (it.readMode = m))} />
-      </div>
-      <label className="check-row small">
-        <input type="checkbox" checked={item.reveals} onChange={(e) => onChange((it) => (it.reveals = e.target.checked))} />
-        <span>סִמּוּן: שְׁאֵלָה שֶׁעֲלוּלָה לַחְשֹׂף תְּשׁוּבָה</span>
-      </label>
+      {item.readMode !== 'normal' && (
+        <div className="tag-note">{item.readMode === 'spell' ? '🔤 מֻקְרָא אוֹת-אוֹת' : '🔇 בְּלִי הַקְרָאָה'}</div>
+      )}
 
       {item.stem && (
-        <TxtEditor
+        <TxtView
           label="טֶקְסְט מְשֻׁתָּף (לִפְנֵי הַסָּעִיף)"
           value={item.stem}
           lang={item.lang}
+          editing={editing}
           onChange={(t) => onChange((it) => (it.stem = t))}
         />
       )}
-      <TxtEditor
-        label="הַשְּׁאֵלָה"
-        value={item.text}
-        lang={item.lang}
-        textRef={textRef}
-        onChange={(t) => onChange((it) => (it.text = t))}
-      />
+      <TxtView value={item.text} lang={item.lang} editing={editing} textRef={textRef} onChange={(t) => onChange((it) => (it.text = t))} />
+      {splitHint && editing && (
+        <div className="help">שִׂימִי אֶת הַסַּמָּן בְּתוֹךְ הַשְּׁאֵלָה, בַּמָּקוֹם שֶׁבּוֹ לַחְתֹּךְ, וּלְחָצִי שׁוּב עַל "פִּצּוּל" (בְּ"עוֹד").</div>
+      )}
 
       {item.kind === 'choice' && (
         <div className="options-editor" dir={dir}>
-          <div className="field-label">אֶפְשָׁרֻיּוֹת</div>
           {item.options.map((o, oi) => (
             <div key={oi} className="option-edit-row">
               <span className="option-num">{oi + 1}</span>
-              <TxtEditor
-                value={o}
-                lang={item.lang}
-                onChange={(t) => onChange((it) => (it.options[oi] = t))}
-              />
-              <button
-                className="btn btn-icon"
-                aria-label="להסיר אפשרות"
-                onClick={() => onChange((it) => it.options.splice(oi, 1))}
-              >
-                ✕
-              </button>
+              <TxtView value={o} lang={item.lang} editing={editing} onChange={(t) => onChange((it) => (it.options[oi] = t))} />
+              {editing && (
+                <button className="btn btn-icon" aria-label="להסיר אפשרות" onClick={() => onChange((it) => it.options.splice(oi, 1))}>
+                  ✕
+                </button>
+              )}
             </div>
           ))}
-          <button className="btn btn-small" onClick={() => onChange((it) => it.options.push({ text: '' }))}>
-            ➕ אֶפְשָׁרוּת
-          </button>
+          {editing && (
+            <button className="btn btn-small" onClick={() => onChange((it) => it.options.push({ text: '' }))}>
+              ➕ אֶפְשָׁרוּת
+            </button>
+          )}
         </div>
       )}
 
@@ -751,44 +969,11 @@ function ItemCard({
         hasStem={!!item.stem}
         missing={item.missingFigures}
         canCrop={canCrop}
+        editing={editing}
         onChange={(m) => onChange((it) => (it.media = m))}
         onMissingChange={(m) => onChange((it) => (it.missingFigures = m))}
         onCrop={onCrop}
       />
-
-      {splitHint && <div className="help">שִׂימִי אֶת הַסַּמָּן בְּתוֹךְ הַשְּׁאֵלָה, בַּמָּקוֹם שֶׁבּוֹ לַחְתֹּךְ, וּלְחָצִי שׁוּב עַל "פִּצּוּל".</div>}
-      <div className="card-actions">
-        <button className="btn btn-small" onClick={() => onMove(-1)} disabled={index === 0}>
-          ⬆️ לְמַעְלָה
-        </button>
-        <button className="btn btn-small" onClick={() => onMove(1)} disabled={index === total - 1}>
-          ⬇️ לְמַטָּה
-        </button>
-        <button
-          className="btn btn-small"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            const ta = textRef.current;
-            const pos = ta ? ta.selectionStart : 0;
-            const text = item.text.text;
-            if (!ta || pos <= 0 || pos >= text.length || !text.slice(0, pos).trim() || !text.slice(pos).trim()) {
-              setSplitHint(true);
-              ta?.focus();
-              return;
-            }
-            setSplitHint(false);
-            onSplit(pos);
-          }}
-        >
-          ✂️ פִּצּוּל
-        </button>
-        <button className="btn btn-small" onClick={onMergeNext} disabled={index === total - 1}>
-          🔗 אִחוּד עִם הַבָּאָה
-        </button>
-        <button className="btn btn-small btn-danger-outline" onClick={onDelete}>
-          🗑️ מְחִיקָה
-        </button>
-      </div>
     </div>
   );
 }

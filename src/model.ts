@@ -6,7 +6,14 @@ export type ReadMode = 'normal' | 'spell' | 'none';
 export type ItemKind = 'open' | 'choice';
 
 /** A piece of text: the original wording, and optionally a vocalized (nikud) version of it. */
-export type Txt = { text: string; nikud?: string };
+export type Txt = {
+  text: string;
+  nikud?: string;
+  /** How the voice reads it, when the teacher set it differently from the shown text. */
+  speak?: string;
+  /** The nikud was made by the fallback method (Claude), not by Dicta. */
+  nikudFallback?: boolean;
+};
 
 export type Block = { id: string; text: Txt; lang: Lang };
 
@@ -302,13 +309,18 @@ export function sentenceSegments(text: string, idPrefix: string, lang: Lang, say
   const sayParas = say && say !== text ? paragraphs(say) : null;
   const match =
     !!sayParas && sayParas.length === shownParas.length && sayParas.every((p, i) => p.length === shownParas[i].length);
+  // A reading that does not split like the shown text (a teacher's own wording): one piece.
+  if (sayParas && !match && shownParas.length > 0) return [[{ id: `${idPrefix}-0-0`, text: text.trim(), lang, say: say!.trim() }]];
   return shownParas.map((p, pi) =>
     p.map((s, si) => ({ id: `${idPrefix}-${pi}-${si}`, text: s, lang, ...(match ? { say: sayParas![pi][si] } : {}) })),
   );
 }
 
-/** The vocalized version of a text if there is one (for the voice). */
-export const sayOf = (t: Txt | undefined) => t?.nikud ?? t?.text;
+/** What the voice reads: the teacher's reading if set, else the vocalized version, else the text. */
+export const sayOf = (t: Txt | undefined) => t?.speak ?? t?.nikud ?? t?.text;
+
+/** True if the teacher set a reading that differs from what is shown. */
+export const speaksDifferently = (t: Txt | undefined) => !!t?.speak && t.speak !== (t.nikud ?? t.text);
 
 // ---------- letter-by-letter spelling ----------
 

@@ -216,7 +216,7 @@ export type NikudResult = { done: number; partial: number; failedIds: string[] }
  * (without nikud), the rest of the text gets its nikud. Texts with no usable nikud at all
  * are returned in failedIds, so they can be sent again.
  */
-export function applyNikud(exam: Exam, result: Record<string, string>, onlyIds?: Set<string>): NikudResult {
+export function applyNikud(exam: Exam, result: Record<string, string>, onlyIds?: Set<string>, fallbackIds?: string[]): NikudResult {
   const res: NikudResult = { done: 0, partial: 0, failedIds: [] };
   for (const t of hebrewTexts(exam)) {
     if (onlyIds && !onlyIds.has(t.id)) continue;
@@ -227,6 +227,8 @@ export function applyNikud(exam: Exam, result: Record<string, string>, onlyIds?:
       continue;
     }
     t.target.nikud = merged.text;
+    if (fallbackIds?.includes(t.id)) t.target.nikudFallback = true;
+    else delete t.target.nikudFallback;
     if (merged.matched < merged.total) res.partial++;
     else res.done++;
   }

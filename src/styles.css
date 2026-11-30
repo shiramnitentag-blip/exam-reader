@@ -1999,3 +1999,118 @@ label.check-row input[type='checkbox'] {
   background: var(--hl);
   border-color: var(--hl-strong);
 }
+
+/* ---------- review screen: each text once, compact cards ---------- */
+.review-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 8px 0 4px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.card-head .label-input {
+  width: 5.5em;
+  flex: none;
+}
+.card-head-title {
+  font-weight: 700;
+  flex: 1;
+  min-width: 6em;
+}
+.kind-tag,
+.tag-note {
+  display: inline-block;
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: var(--soft);
+  border-radius: 999px;
+  padding: 2px 12px;
+}
+.card-head .kind-tag {
+  flex: 1;
+  background: none;
+  padding: 0;
+}
+.tag-note {
+  margin: 4px 0;
+}
+.more-menu {
+  background: var(--soft);
+  border-radius: 16px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.txt-view {
+  margin: 6px 0;
+}
+.txt-plain {
+  white-space: pre-wrap;
+  font-size: 1.05rem;
+  line-height: 1.9;
+}
+.word-picker-words {
+  white-space: pre-wrap;
+  font-size: 1.05rem;
+  line-height: 2.1;
+}
+/* words in running text: tapped like text, not big buttons */
+.word-picker-words .wp-word {
+  min-height: 0;
+  min-width: 0;
+  border: 0;
+  background: none;
+  padding: 2px 1px;
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+}
+.word-picker-words .wp-word.on {
+  background: var(--hl);
+}
+.speak-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.95rem;
+  color: var(--muted);
+  border-top: 1px dashed var(--border);
+  padding-top: 4px;
+  margin-top: 4px;
+}
+.speak-field {
+  margin-top: 8px;
+}
+.option-edit-row .txt-view {
+  flex: 1;
+  margin: 0;
+}
+.media-edit-card.compact {
+  padding: 8px;
+}
+.mini-table {
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+.mini-table th,
+.mini-table td {
+  border: 1px solid var(--border);
+  padding: 4px 10px;
+}
+.mini-table th {
+  background: var(--soft);
+}
+.image-preview img {
+  max-height: 160px;
+  max-width: 100%;
+  border-radius: 8px;
+}

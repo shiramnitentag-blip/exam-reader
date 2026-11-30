@@ -8,6 +8,8 @@ export type NikudRun = {
   result: Record<string, string>;
   byDicta: number;
   byClaude: number;
+  /** The texts the fallback method (Claude) vocalized. */
+  claudeIds: string[];
   /** Why Dicta was not used for everything (shown to the teacher), if it was not. */
   dictaProblem?: string;
 };
@@ -20,7 +22,7 @@ export async function vocalizeTexts(
   onDetail: (detail: string) => void,
   signal?: AbortSignal,
 ): Promise<NikudRun> {
-  const run: NikudRun = { result: {}, byDicta: 0, byClaude: 0 };
+  const run: NikudRun = { result: {}, byDicta: 0, byClaude: 0, claudeIds: [] };
   const total = texts.length;
 
   // 1. Dicta, a few texts at a time. If Dicta can't be reached, stop asking it.
@@ -67,6 +69,7 @@ export async function vocalizeTexts(
         if (usable(t.text, res[t.id])) {
           run.result[t.id] = res[t.id];
           run.byClaude++;
+          run.claudeIds.push(t.id);
         }
       rest = rest.filter((t) => !(t.id in run.result));
     }

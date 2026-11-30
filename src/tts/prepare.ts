@@ -23,14 +23,14 @@ function cellSegments(t: Table, item: Pick<Item, 'lang' | 'useNikud' | 'readMode
 /** Everything the student can hear in this exam: sentences, options, table cells and fixed phrases. */
 export function examSegments(exam: Exam): Segment[] {
   const out: Segment[] = [{ id: 'exam-title', text: exam.title }];
-  for (const b of exam.instructions) out.push(...segmentsFor(shown(b.text, true), b.id, b.lang, 'normal'));
+  for (const b of exam.instructions) out.push(...segmentsFor(shown(b.text, true), b.id, b.lang, 'normal', sayOf(b.text)));
   for (const p of exam.passages) {
-    out.push(...segmentsFor(shown(p.title, true), `${p.id}-title`, p.lang, 'normal'));
-    out.push(...segmentsFor(shown(p.body, true), `${p.id}-body`, p.lang, 'normal'));
+    out.push(...segmentsFor(shown(p.title, true), `${p.id}-title`, p.lang, 'normal', sayOf(p.title)));
+    out.push(...segmentsFor(shown(p.body, true), `${p.id}-body`, p.lang, 'normal', sayOf(p.body)));
     const asItem = { lang: p.lang, useNikud: true, readMode: 'normal' as const };
     for (const m of p.media ?? []) {
       if (m.kind === 'table') out.push(...cellSegments(m.table, asItem));
-      else if (m.caption) out.push(...segmentsFor(shown(m.caption, true), `${m.id}-cap`, p.lang, 'normal'));
+      else if (m.caption) out.push(...segmentsFor(shown(m.caption, true), `${m.id}-cap`, p.lang, 'normal', sayOf(m.caption)));
     }
   }
   for (const it of exam.items) {

@@ -72,7 +72,6 @@ export function WordPicker({
 
   return (
     <div className="word-picker">
-      <div className="field-label small">לִבְחִירַת נִקּוּד אַחֵר: נִגְעִי בְּמִלָּה</div>
       <div className="word-picker-words" dir="rtl">
         {parts.map((w, i) =>
           i % 2 === 1 || !/[א-ת]/.test(w) ? (

@@ -159,7 +159,7 @@ export function Upload({
         if (texts.length > 0) {
           const total = texts.length;
           const run = await vocalizeTexts(apiKey, texts, (detail) => setStep('nikud', { detail }), ctrl.signal);
-          const r = applyNikud(exam, run.result);
+          const r = applyNikud(exam, run.result, undefined, run.claudeIds);
           finishNikud(exam, r.partial, r.failedIds.length);
           const note = fallbackNote(run);
           if (note) exam.notes = [note, ...(exam.notes ?? [])];

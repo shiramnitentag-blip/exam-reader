@@ -20,7 +20,9 @@ export function MediaEditor({
   onChange,
   onMissingChange,
   onCrop,
+  editing = true,
 }: {
+  editing?: boolean; // false: a short look at the tables and pictures; the tools only in edit mode
   examId: string;
   media: Media[];
   lang: Lang;
@@ -83,7 +85,14 @@ export function MediaEditor({
         </div>
       ))}
 
-      {media.map((m, i) => (
+      {!editing &&
+        media.map((m) => (
+          <div key={m.id} className="media-edit-card compact">
+            {m.kind === 'table' ? <TablePreview table={m.table} dir={dir} /> : <ImagePreview media={m} />}
+          </div>
+        ))}
+
+      {editing && media.map((m, i) => (
         <div key={m.id} className="media-edit-card">
           <div className="card-tools">
             <span className="field-label">{m.kind === 'table' ? '📊 טַבְלָה' : '🖼️ תְּמוּנָה'}</span>
@@ -116,6 +125,7 @@ export function MediaEditor({
         </div>
       ))}
 
+      {editing && (
       <div className="row-actions">
         <button className="btn btn-small" onClick={() => onChange([...media, { kind: 'table', id: newId(), place: 'text', table: newTable() }])}>
           ➕ טַבְלָה
@@ -138,6 +148,47 @@ export function MediaEditor({
         </label>
         {err && <span className="warn">{err}</span>}
       </div>
+      )}
+    </div>
+  );
+}
+
+/** A short look: the table as the student sees it (to edit: "✏️ edit"). */
+function TablePreview({ table, dir }: { table: Table; dir: 'rtl' | 'ltr' }) {
+  const t = (x: Txt | undefined) => x?.nikud ?? x?.text ?? '';
+  return (
+    <div className="table-wrap">
+      {table.caption && <div className="help">{t(table.caption)}</div>}
+      <table className="mini-table" dir={dir}>
+        {table.headers.length > 0 && (
+          <thead>
+            <tr>
+              {table.headers.map((h, c) => (
+                <th key={c}>{t(h)}</th>
+              ))}
+            </tr>
+          </thead>
+        )}
+        <tbody>
+          {table.rows.map((r, ri) => (
+            <tr key={ri}>
+              {r.map((cell, c) => (
+                <td key={c}>{t(cell)}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function ImagePreview({ media }: { media: Extract<Media, { kind: 'image' }> }) {
+  const url = useImageUrl(media);
+  return (
+    <div className="image-preview">
+      {url ? <img src={url} alt="" /> : <span className="help">טוֹעֶנֶת…</span>}
+      {media.caption && <div className="help">{media.caption.nikud ?? media.caption.text}</div>}
     </div>
   );
 }

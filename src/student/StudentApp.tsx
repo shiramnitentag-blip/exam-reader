@@ -108,7 +108,7 @@ export function StudentApp({
 
   if (screen.name === 'intro' || items.length === 0) {
     const started = Object.keys(answers).length > 0;
-    const introSegs = exam.instructions.flatMap((b) => segmentsFor(shown(b.text, true), b.id, b.lang, 'normal'));
+    const introSegs = exam.instructions.flatMap((b) => segmentsFor(shown(b.text, true), b.id, b.lang, 'normal', sayOf(b.text)));
     header = <Header title={exam.title} onHome={onHome} />;
     body = (
       <div className="page narrow">
@@ -116,7 +116,7 @@ export function StudentApp({
         {exam.instructions.length > 0 && (
           <div className="card">
             {exam.instructions.map((b) => (
-              <ReadableText key={b.id} text={shown(b.text, true)} idPrefix={b.id} lang={b.lang} className="big-text" />
+              <ReadableText key={b.id} text={shown(b.text, true)} say={sayOf(b.text)} idPrefix={b.id} lang={b.lang} className="big-text" />
             ))}
             <ReadButton segments={introSegs} className="wide" />
           </div>
@@ -260,8 +260,8 @@ function PassageView({ exam, passageId, onBack }: { exam: Exam; passageId: strin
   const title = shown(p.title, true);
   const body = shown(p.body, true);
   const segs = [
-    ...segmentsFor(title, `${p.id}-title`, p.lang, 'normal'),
-    ...segmentsFor(body, `${p.id}-body`, p.lang, 'normal'),
+    ...segmentsFor(title, `${p.id}-title`, p.lang, 'normal', sayOf(p.title)),
+    ...segmentsFor(body, `${p.id}-body`, p.lang, 'normal', sayOf(p.body)),
     ...mediaSegments(p.media, 'all', p.lang, true, 'normal'),
   ];
   return (
@@ -270,8 +270,8 @@ function PassageView({ exam, passageId, onBack }: { exam: Exam; passageId: strin
         → חֲזָרָה לַשְּׁאֵלָה
       </button>
       <div className="card passage">
-        {title && <ReadableText text={title} idPrefix={`${p.id}-title`} lang={p.lang} className="passage-title" />}
-        <ReadableText text={body} idPrefix={`${p.id}-body`} lang={p.lang} className="big-text" />
+        {title && <ReadableText text={title} say={sayOf(p.title)} idPrefix={`${p.id}-title`} lang={p.lang} className="passage-title" />}
+        <ReadableText text={body} say={sayOf(p.body)} idPrefix={`${p.id}-body`} lang={p.lang} className="big-text" />
         <MediaList media={p.media} place="all" lang={p.lang} useNikud mode="normal" />
         <ReadButton segments={segs} className="wide" />
       </div>
