@@ -104,6 +104,7 @@ export function Recorder({
 
     let stream: MediaStream;
     try {
+      speech.micStart();
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
       setStatus('idle');

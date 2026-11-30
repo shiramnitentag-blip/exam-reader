@@ -2226,3 +2226,10 @@ label.check-row input[type='checkbox'] {
 .done-writing {
   min-height: 60px;
 }
+.no-sound-bar.offer .no-sound-btn {
+  max-width: 420px;
+  min-height: 72px;
+  font-size: 1.25rem;
+  background: #fff7e0;
+  border-color: #e8c96a;
+}

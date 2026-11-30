@@ -299,8 +299,35 @@ function playSynth(seg: Segment, my: number): Promise<'ok' | 'no-sound'> {
   });
 }
 
+/**
+ * Safari's audio session (iPadOS 16.4 and later): "playback" = this page plays sound through the
+ * speaker, like a media app. After dictation or the microphone, iOS leaves the session in a
+ * recording mode where the page can "play" without being heard; setting "playback" again brings
+ * the sound back. Older systems have no audioSession: nothing happens there.
+ */
+type SessionType = 'playback' | 'play-and-record' | 'auto';
+function setAudioSession(type: SessionType) {
+  try {
+    const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+    if (s && s.type !== type) s.type = type;
+  } catch {
+    /* not supported */
+  }
+}
+setAudioSession('playback');
+
+/**
+ * Since iOS can take the audio without the page noticing (it "plays" but nothing is heard), after
+ * dictation or recording the "no sound?" button is offered during readings for a while.
+ */
+let micUsedAt = 0;
+const OFFER_MS = 10 * 60_000;
+const offerNoSound = () => Date.now() - micUsedAt < OFFER_MS;
+let buttonTaps = 0; // taps on "no sound?" since the microphone was last used
+
 /** After the iPad took the audio: stop everything and drop the player (a new one comes with the next tap). */
 function resetAudio() {
+  setAudioSession('playback');
   if (player) {
     player.onended = player.onerror = player.onpause = player.onplaying = null;
     try {
@@ -337,6 +364,7 @@ export const speech = {
     const count = { files: 0, builtIn: 0 };
     const fromButton = afterButton;
     afterButton = false;
+    setAudioSession('playback'); // inside the tap: sound through the speaker
     // Without ready-made files (or when they cannot sound), only the built-in voice is used.
     if (!fileVoices || filesBroken) opts = { ...opts, builtInOnly: true };
     const wasBusy = !!synth && (synth.speaking || synth.pending);
@@ -475,14 +503,27 @@ export const speech = {
 
   /** iOS dictation or recording took the audio: start the audio over at the next tap. */
   resetAudio() {
+    micUsedAt = Date.now();
+    buttonTaps = 0;
     this.stop();
     resetAudio();
   },
 
-  /** The "no sound?" button (a tap): new audio, and go on from the sentence that had no sound. */
+  /** The microphone starts (recording): the session may record; back to playback when it stops. */
+  micStart() {
+    setAudioSession('play-and-record');
+  },
+
+  /**
+   * The "no sound?" button (a tap): new audio, and go on from the sentence that had no sound (or
+   * the one being read). A second tap: the iPad's own voice reads instead of the ready-made files.
+   */
   noSoundTap() {
-    const n = noSound;
+    const n = noSound ?? (queue ? { segments: queue.segments, opts: queue.opts, index: queueIndex } : null);
     noSound = null;
+    buttonTaps++;
+    if (buttonTaps >= 2) filesBroken = true;
+    this.stop();
     resetAudio();
     if (!n) return emit();
     afterButton = true;
@@ -512,9 +553,12 @@ export function useSpeaking(): string | null {
   return useSyncExternalStore(subscribe, () => currentId);
 }
 
-/** True while a reading stopped for lack of sound (the "no sound?" button shows). */
-export function useNoSound(): boolean {
-  return useSyncExternalStore(subscribe, () => noSound !== null);
+/**
+ * When the "no sound?" button shows: 'stopped' (a reading stopped for lack of sound), 'offer'
+ * (reading soon after dictation or recording, when iOS may have taken the sound unnoticed), or null.
+ */
+export function useNoSound(): 'stopped' | 'offer' | null {
+  return useSyncExternalStore(subscribe, () => (noSound !== null ? 'stopped' : currentId !== null && offerNoSound() ? 'offer' : null));
 }
 
 /** The reading that is paused (its readingKey), if any. */

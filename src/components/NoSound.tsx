@@ -6,8 +6,12 @@ export function NoSoundButton() {
   const noSound = useNoSound();
   if (!noSound) return null;
   return (
-    <div className="no-sound-bar" role="alert">
-      <button className="btn btn-primary btn-huge no-sound-btn" onClick={() => speech.noSoundTap()}>
+    <div className={`no-sound-bar ${noSound}`} role={noSound === 'stopped' ? 'alert' : undefined}>
+      <button
+        className={`btn ${noSound === 'stopped' ? 'btn-primary btn-huge' : 'btn-big'} no-sound-btn`}
+        // reading right after dictation: iOS may have taken the sound without the app knowing
+        onClick={() => speech.noSoundTap()}
+      >
         🔇 אֵין קוֹל? לְחָצִי כָּאן
       </button>
     </div>
