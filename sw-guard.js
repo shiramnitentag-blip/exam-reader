@@ -1,4 +1,4 @@
-const BUILD = "1.4.0-249b098-mx3g1hml";
+const BUILD = "1.4.1-5060d8c-mx3gmroz";
 self.addEventListener('install', (event) => {
   const params = new URL(self.location.href).searchParams;
   if (!self.registration.active) return; // first install
