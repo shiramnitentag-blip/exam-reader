@@ -70,9 +70,11 @@ export function ReadButton({
 }
 
 const SPEEDS: { key: Speed; label: string }[] = [
+  { key: 'xslow', label: 'אִטִּי מְאוֹד' },
   { key: 'slow', label: 'אִטִּי' },
   { key: 'normal', label: 'רָגִיל' },
   { key: 'fast', label: 'מָהִיר' },
+  { key: 'xfast', label: 'מָהִיר מְאוֹד' },
 ];
 
 export function SpeedControl() {

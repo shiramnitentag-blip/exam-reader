@@ -6,11 +6,15 @@ import { SILENCE } from './tts/silence';
 
 /** text: what is shown; say: what the voice reads, if different (the vocalized version, for exact pronunciation). */
 export type Segment = { id: string; text: string; lang?: 'he' | 'en'; say?: string };
-export type Speed = 'slow' | 'normal' | 'fast';
+export type Speed = 'xslow' | 'slow' | 'normal' | 'fast' | 'xfast';
+export const SPEED_LEVELS: Speed[] = ['xslow', 'slow', 'normal', 'fast', 'xfast'];
 
-const RATES: Record<Speed, number> = { slow: 0.7, normal: 0.95, fast: 1.2 };
-// Ready-made files are played faster or slower; no new files are needed for another speed.
-const FILE_RATES: Record<Speed, number> = { slow: 0.75, normal: 1, fast: 1.25 };
+// Five levels. Ready-made files are played faster or slower (the pitch kept), no new files needed;
+// the built-in voice gets the same rate.
+const RATES: Record<Speed, number> = { xslow: 0.6, slow: 0.75, normal: 1, fast: 1.15, xfast: 1.3 };
+const FILE_RATES = RATES;
+/** At the slow levels, a longer pause between sentences (milliseconds). */
+const PAUSES: Record<Speed, number> = { xslow: 700, slow: 400, normal: 0, fast: 0, xfast: 0 };
 
 const synth: SpeechSynthesis | undefined =
   typeof window !== 'undefined' ? window.speechSynthesis : undefined;
@@ -60,7 +64,7 @@ function subscribe(l: () => void) {
 let speed: Speed = 'normal';
 try {
   const saved = localStorage.getItem('speed');
-  if (saved === 'slow' || saved === 'normal' || saved === 'fast') speed = saved;
+  if (SPEED_LEVELS.includes(saved as Speed)) speed = saved as Speed;
 } catch {
   /* storage may be unavailable */
 }
@@ -114,6 +118,14 @@ let player: HTMLAudioElement | null = null;
 
 const fileKey = (seg: Segment) =>
   fileVoices ? `${voiceLang(seg) === 'en' ? fileVoices.en : fileVoices.he}|${spokenText(seg)}` : null;
+
+/** Faster or slower without changing the voice's pitch. */
+function keepPitch(p: HTMLAudioElement) {
+  const a = p as HTMLAudioElement & { webkitPreservesPitch?: boolean; mozPreservesPitch?: boolean };
+  a.preservesPitch = true;
+  a.webkitPreservesPitch = true;
+  a.mozPreservesPitch = true;
+}
 
 function getPlayer() {
   if (!player) {
@@ -209,6 +221,7 @@ function playFile(url: string, my: number, startAt = 0): Promise<boolean> {
       if (p.readyState >= 1) seek();
       else p.addEventListener('loadedmetadata', seek, { once: true });
     }
+    keepPitch(p);
     p.defaultPlaybackRate = FILE_RATES[speed]; // Safari resets the rate when a new file loads
     p.playbackRate = FILE_RATES[speed];
     p.play().catch(() => {
@@ -296,6 +309,10 @@ export const speech = {
       for (let i = from; i < segments.length; i++) {
         const seg = segments[i];
         if (my !== token) return count;
+        if (i > from && PAUSES[speed]) {
+          await new Promise((r) => setTimeout(r, PAUSES[speed]));
+          if (my !== token) return count;
+        }
         queueIndex = i;
         if (i === from && firstPlay) {
           if (await firstPlay) {
@@ -368,6 +385,7 @@ export const speech = {
   setSpeed(s: Speed) {
     speed = s;
     if (player) {
+      keepPitch(player);
       player.defaultPlaybackRate = FILE_RATES[s];
       player.playbackRate = FILE_RATES[s];
     }
