@@ -3,6 +3,7 @@ import { HomeButton } from './HomeButton';
 import { forgetPlace, reopenExam } from '../student/status';
 import { useEffect, useState } from 'react';
 import { db } from '../db';
+import { stripNikud } from '../model';
 import { Modal } from '../components/Modal';
 import {
   answeredExams,
@@ -314,8 +315,8 @@ function AnswerCard({ ri, urls }: { ri: ReportItem; urls: Record<string, string>
         {answer?.flagged && <span className="badge yellow">🚩 סִמְּנָה לַחְזֹר</span>}
       </div>
       <div className="question-text" dir={dir}>
-        {item.stem?.text.trim() && <p className="stem-text">{item.stem.text}</p>}
-        {item.text.text.split('\n').map((l, i) => (
+        {item.stem?.text.trim() && <p className="stem-text">{stripNikud(item.stem.text)}</p>}
+        {stripNikud(item.text.text).split('\n').map((l, i) => (
           <p key={i}>{l}</p>
         ))}
       </div>
@@ -324,7 +325,7 @@ function AnswerCard({ ri, urls }: { ri: ReportItem; urls: Record<string, string>
         <ol className="answer-options" dir={dir}>
           {item.options.map((o, i) => (
             <li key={i} className={answer?.choice === i ? 'chosen' : ''}>
-              <span className="opt-letter">{optionLetter(item, i)}</span> {o.text}
+              <span className="opt-letter">{optionLetter(item, i)}</span> {stripNikud(o.text)}
               {answer?.choice === i && <span className="chosen-mark"> ✓ נִבְחֲרָה</span>}
             </li>
           ))}
@@ -370,8 +371,8 @@ function PrintSheet({ report }: { report: Report }) {
           <section key={item.id} className="print-q">
             <h2>שאלה {item.label}</h2>
             <div dir={dir}>
-              {item.stem?.text.trim() && <p className="print-stem">{item.stem.text}</p>}
-              {item.text.text.split('\n').map((l, i) => (
+              {item.stem?.text.trim() && <p className="print-stem">{stripNikud(item.stem.text)}</p>}
+              {stripNikud(item.text.text).split('\n').map((l, i) => (
                 <p key={i}>{l}</p>
               ))}
               {mediaLines(item).map((l, i) => (
@@ -384,7 +385,7 @@ function PrintSheet({ report }: { report: Report }) {
               <ul className="print-options" dir={dir}>
                 {item.options.map((o, i) => (
                   <li key={i} className={answer?.choice === i ? 'chosen' : ''}>
-                    {optionLetter(item, i)}. {o.text}
+                    {optionLetter(item, i)}. {stripNikud(o.text)}
                     {answer?.choice === i && <b> ← נבחרה</b>}
                   </li>
                 ))}

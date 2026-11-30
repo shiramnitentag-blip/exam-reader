@@ -1,6 +1,6 @@
 // Everything is saved in IndexedDB on the device right away: exams, answers, recordings,
 // teacher settings (PIN, API key). Nothing is sent anywhere except the API calls the teacher starts.
-import type { Exam } from './model';
+import { migrateExam, type Exam } from './model';
 
 export type AnswerMode = 'record' | 'text';
 
@@ -165,10 +165,11 @@ export const db = {
   // ---- exams ----
   async listExams(): Promise<Exam[]> {
     const all: Exam[] = await reqToPromise((await store('exams', 'readonly')).getAll());
-    return all.sort((a, b) => a.createdAt - b.createdAt);
+    return all.map(migrateExam).sort((a, b) => a.createdAt - b.createdAt);
   },
   async getExam(id: string): Promise<Exam | undefined> {
-    return reqToPromise((await store('exams', 'readonly')).get(id));
+    const e: Exam | undefined = await reqToPromise((await store('exams', 'readonly')).get(id));
+    return e && migrateExam(e);
   },
   async putExam(exam: Exam) {
     await reqToPromise((await store('exams', 'readwrite')).put(exam));

@@ -1,6 +1,6 @@
 // "Prepare for exam": make a voice file for everything the student can hear, and save it on the device.
 import { db } from '../db';
-import { cellId, headerId, sayOf, shown, voiceFor, type Exam, type Item, type Table } from '../model';
+import { cellId, headerId, sayOf, shown, voiceFor, type Exam, type Item, type Table, type Txt } from '../model';
 import { spokenText, voiceLang, type Segment } from '../speech';
 import { segmentsFor } from '../components/Speak';
 import { itemSegments } from '../student/StudentApp';
@@ -11,9 +11,9 @@ import { TTSError, type VoiceLang } from './types';
 /** Every table cell and column title can also be tapped alone. */
 function cellSegments(t: Table, item: Pick<Item, 'lang' | 'useNikud' | 'readMode'>): Segment[] {
   const out: Segment[] = [];
-  const one = (id: string, txt: { text: string; nikud?: string }) => {
+  const one = (id: string, txt: Txt) => {
     const text = shown(txt, item.useNikud);
-    if (text.trim()) out.push(...voiceFor({ id, text, lang: item.lang, say: txt.nikud }, item.readMode));
+    if (text.trim()) out.push(...voiceFor({ id, text, lang: item.lang, say: sayOf(txt) }, item.readMode));
   };
   t.headers.forEach((h, c) => one(headerId(t, c), h));
   t.rows.forEach((row, r) => row.forEach((cell, c) => one(cellId(t, r, c), cell)));

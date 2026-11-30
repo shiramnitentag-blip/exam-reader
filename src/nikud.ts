@@ -1,7 +1,7 @@
 // Adding nikud: Dicta first; texts Dicta could not do go to Claude (the fallback method).
 import { addNikud, nikudOptions, type Progress } from './claude';
 import { DictaError, dictaText, dictaWords } from './dicta';
-import { mergeNikud, stripNikud } from './model';
+import { hasNikud, isBareHebrewWord, mergeNikud, paragraphs, stripNikud } from './model';
 
 export type NikudRun = {
   /** id → vocalized text */
@@ -111,4 +111,46 @@ export async function wordOptions(
   }
   if (!apiKey) throw new Error('no-key');
   return { options: await nikudOptions(apiKey, word, plainSentence.slice(0, 600)), fallback: true };
+}
+
+/**
+ * After the teacher edits a text: the Hebrew words she typed without nikud are vocalized (Dicta,
+ * or Claude as the fallback), each sentence sent whole for context. Words that already have nikud
+ * (hers or from before) are not changed.
+ */
+export async function vocalizeNewWords(
+  text: string,
+  apiKey: string,
+): Promise<{ text: string; count: number; fallback: boolean }> {
+  const sentences = paragraphs(text).flat();
+  const targets = sentences
+    .map((s, i) => ({ id: `s${i}`, sentence: s }))
+    .filter((t) => t.sentence.split(/\s+/).some(isBareHebrewWord));
+  if (targets.length === 0) return { text, count: 0, fallback: false };
+  const run = await vocalizeTexts(
+    apiKey,
+    targets.map((t) => ({ id: t.id, text: stripNikud(t.sentence) })),
+    () => {},
+  );
+  let out = '';
+  let cursor = 0;
+  let count = 0;
+  for (const t of targets) {
+    const voc = run.result[t.id];
+    const at = text.indexOf(t.sentence, cursor);
+    if (!voc || at < 0) continue;
+    // Dicta's words, put on the sentence's own letters, one by one.
+    const merged = mergeNikud(stripNikud(t.sentence), voc).text.split(/(\s+)/);
+    const mine = t.sentence.split(/(\s+)/);
+    if (merged.length !== mine.length) continue;
+    const next = mine.map((w, i) => {
+      if (i % 2 === 1 || !isBareHebrewWord(w) || !hasNikud(merged[i])) return w;
+      count++;
+      return merged[i];
+    });
+    out += text.slice(cursor, at) + next.join('');
+    cursor = at + t.sentence.length;
+  }
+  out += text.slice(cursor);
+  return { text: out, count, fallback: run.claudeIds.length > 0 };
 }

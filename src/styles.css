@@ -2196,3 +2196,11 @@ label.check-row input[type='checkbox'] {
 .modal .speak-text {
   white-space: pre-line;
 }
+.speak-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+}

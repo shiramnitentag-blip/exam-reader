@@ -1,11 +1,11 @@
 // The built-in sample exam (always in the list, cannot be deleted). Text is fully vocalized.
-import type { Exam } from './model';
+import { migrateExam, type Exam } from './model';
 
 const stem = { text: 'שְׁאֵלָה 1. עִנִי עַל פִּי הַקֶּטַע "הַדְּבוֹרִים וְהַפְּרָחִים".' };
 
 export const SAMPLE_ID = 'sample';
 
-export const sampleExam: Exam = {
+export const sampleExam: Exam = migrateExam({
   id: SAMPLE_ID,
   title: 'מִבְחָן לְדֻגְמָה',
   createdAt: 0,
@@ -108,4 +108,4 @@ export const sampleExam: Exam = {
       readMode: 'normal',
     },
   ],
-};
+});

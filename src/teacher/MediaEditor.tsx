@@ -1,13 +1,14 @@
 // Tables and pictures of one question or passage, in the teacher's review screen.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useNikudOnBlur } from './autoNikud';
 import { db } from '../db';
 import { prepareImage } from '../files';
 import { newId, newTable, sameWords, type Lang, type Media, type MediaPlace, type Table, type Txt } from '../model';
 import { useImageUrl } from '../components/Media';
 
-/** Changing a cell keeps its nikud only if the words stayed the same. */
+/** A cell or caption is one text (as shown, with its nikud): editing changes just that. */
 function edit(t: Txt, text: string): Txt {
-  return { text, nikud: t.nikud !== undefined && sameWords(text, t.nikud) ? t.nikud : undefined };
+  return { ...t, text };
 }
 
 export function MediaEditor({
@@ -37,7 +38,10 @@ export function MediaEditor({
   const [err, setErr] = useState('');
   const dir = lang === 'en' ? 'ltr' : 'rtl';
 
-  const update = (i: number, fn: (m: Media) => Media) => onChange(media.map((m, j) => (j === i ? fn(m) : m)));
+  // the latest list: a change that arrives later (automatic nikud) must not undo others
+  const mediaRef = useRef(media);
+  mediaRef.current = media;
+  const update = (i: number, fn: (m: Media) => Media) => onChange(mediaRef.current.map((m, j) => (j === i ? fn(m) : m)));
   const remove = (i: number) => onChange(media.filter((_, j) => j !== i));
   const move = (i: number, d: -1 | 1) => {
     const j = i + d;
@@ -118,9 +122,9 @@ export function MediaEditor({
             </button>
           </div>
           {m.kind === 'table' ? (
-            <TableEditor table={m.table} dir={dir} onChange={(t) => update(i, (x) => ({ ...x, table: t }) as Media)} />
+            <TableEditor table={m.table} dir={dir} lang={lang} onChange={(t) => update(i, (x) => ({ ...x, table: t }) as Media)} />
           ) : (
-            <ImageEdit media={m} dir={dir} onCaption={(t) => update(i, (x) => ({ ...x, caption: t }) as Media)} />
+            <ImageEdit media={m} dir={dir} lang={lang} onCaption={(t) => update(i, (x) => ({ ...x, caption: t }) as Media)} />
           )}
         </div>
       ))}
@@ -155,7 +159,7 @@ export function MediaEditor({
 
 /** A short look: the table as the student sees it (to edit: "✏️ edit"). */
 function TablePreview({ table, dir }: { table: Table; dir: 'rtl' | 'ltr' }) {
-  const t = (x: Txt | undefined) => x?.nikud ?? x?.text ?? '';
+  const t = (x: Txt | undefined) => x?.text ?? '';
   return (
     <div className="table-wrap">
       {table.caption && <div className="help">{t(table.caption)}</div>}
@@ -188,7 +192,7 @@ function ImagePreview({ media }: { media: Extract<Media, { kind: 'image' }> }) {
   return (
     <div className="image-preview">
       {url ? <img src={url} alt="" /> : <span className="help">טוֹעֶנֶת…</span>}
-      {media.caption && <div className="help">{media.caption.nikud ?? media.caption.text}</div>}
+      {media.caption && <div className="help">{media.caption.text}</div>}
     </div>
   );
 }
@@ -196,13 +200,18 @@ function ImagePreview({ media }: { media: Extract<Media, { kind: 'image' }> }) {
 function ImageEdit({
   media,
   dir,
+  lang,
   onCaption,
 }: {
   media: Extract<Media, { kind: 'image' }>;
   dir: 'rtl' | 'ltr';
+  lang: Lang;
   onCaption: (t: Txt | undefined) => void;
 }) {
   const url = useImageUrl(media);
+  const latest = useRef(media);
+  latest.current = media;
+  const nikud = useNikudOnBlur(lang);
   return (
     <div className="image-edit">
       {url ? <img src={url} alt="" /> : <span className="help">טוֹעֶנֶת…</span>}
@@ -213,19 +222,33 @@ function ImageEdit({
         value={media.caption?.text ?? ''}
         placeholder="לְמָשָׁל: מָקוֹר: ..."
         onChange={(e) => onCaption(e.target.value ? edit(media.caption ?? { text: '' }, e.target.value) : undefined)}
+        {...nikud(
+          () => latest.current.caption?.text ?? '',
+          (text, fallback) => onCaption({ ...latest.current.caption, text, nikudFallback: fallback || undefined }),
+        )}
       />
     </div>
   );
 }
 
 /** Cells to edit; rows and columns can be added or removed. */
-function TableEditor({ table, dir, onChange }: { table: Table; dir: 'rtl' | 'ltr'; onChange: (t: Table) => void }) {
+function TableEditor({ table, dir, lang, onChange }: { table: Table; dir: 'rtl' | 'ltr'; lang: Lang; onChange: (t: Table) => void }) {
   const cols = Math.max(table.headers.length, ...table.rows.map((r) => r.length), 1);
+  const latest = useRef(table);
+  latest.current = table;
   const set = (fn: (t: Table) => void) => {
-    const t: Table = JSON.parse(JSON.stringify(table));
+    const t: Table = JSON.parse(JSON.stringify(latest.current));
     fn(t);
+    latest.current = t;
     onChange(t);
   };
+  const nikud = useNikudOnBlur(lang);
+  // one cell (or the caption): read its latest text, store the vocalized result
+  const cell = (get: (t: Table) => Txt | undefined, put: (t: Table, x: Txt) => void) =>
+    nikud(
+      () => get(latest.current)?.text ?? '',
+      (text, fallback) => set((t) => put(t, { ...get(t), text, nikudFallback: fallback || undefined })),
+    );
   return (
     <div className="table-editor">
       <input
@@ -233,6 +256,10 @@ function TableEditor({ table, dir, onChange }: { table: Table; dir: 'rtl' | 'ltr
         dir={dir}
         value={table.caption?.text ?? ''}
         placeholder="כּוֹתֶרֶת אוֹ הֶעָרָה לַטַּבְלָה (לֹא חוֹבָה)"
+        {...cell(
+          (t) => t.caption,
+          (t, x) => (t.caption = x),
+        )}
         onChange={(e) =>
           set((t) => {
             t.caption = e.target.value ? edit(t.caption ?? { text: '' }, e.target.value) : undefined;
@@ -248,6 +275,10 @@ function TableEditor({ table, dir, onChange }: { table: Table; dir: 'rtl' | 'ltr
                   <input
                     value={table.headers[c]?.text ?? ''}
                     placeholder={`עַמּוּדָה ${c + 1}`}
+                    {...cell(
+                      (t) => t.headers[c],
+                      (t, x) => (t.headers[c] = x),
+                    )}
                     onChange={(e) =>
                       set((t) => {
                         while (t.headers.length < cols) t.headers.push({ text: '' });
@@ -268,6 +299,12 @@ function TableEditor({ table, dir, onChange }: { table: Table; dir: 'rtl' | 'ltr
                     <textarea
                       rows={1}
                       value={row[c]?.text ?? ''}
+                      {...cell(
+                        (t) => t.rows[r]?.[c],
+                        (t, x) => {
+                          if (t.rows[r]) t.rows[r][c] = x;
+                        },
+                      )}
                       onChange={(e) =>
                         set((t) => {
                           while (t.rows[r].length < cols) t.rows[r].push({ text: '' });

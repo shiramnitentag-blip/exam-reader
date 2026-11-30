@@ -4,14 +4,17 @@ import { useEffect, useRef, useState } from 'react';
 import { db } from '../db';
 import { hebrewError } from '../claude';
 import { fallbackNote, vocalizeTexts } from '../nikud';
+import { AutoNikud, useAutoNikud } from './autoNikud';
 import {
+  examTexts,
+  hasNikud,
   itemHasNikud,
   mergeNikud,
+  plainText,
   wordsWithoutNikud,
   newId,
-  sameWords,
+  isBareHebrewWord,
   speaksDifferently,
-  splitNikudAt,
   sayOf,
   setExamLang,
   type ExamLang,
@@ -58,19 +61,23 @@ export function Review({
   const [voiceNote, setVoiceNote] = useState('');
   const [attentionOnly, setAttentionOnly] = useState(false);
 
-  // After the teacher picks another nikud for a word, make that sentence's voice file again
-  // (only the few files that are now missing; a whole exam is prepared with "Prepare for exam").
+  // After any edit (a word's nikud, a text, a reading), the voice files of what changed are made
+  // again right away when there is internet; the rest wait for "prepare for exam".
+  const voiceBusy = useRef(false);
   useEffect(() => {
     if (nikudTick === 0) return;
     const t = window.setTimeout(async () => {
+      if (voiceBusy.current || !navigator.onLine) return;
       const tts = await loadTTSSettings();
       if (!providerFor(tts) || !latest.current) return;
       const missing = await missingJobs(latest.current, tts);
       if (missing.length === 0 || missing.length > 30) return;
-      setVoiceNote('🎧 מְעַדְכֶּנֶת אֶת קֹבֶץ הַקּוֹל…');
+      voiceBusy.current = true;
+      setVoiceNote('🎧 מְעַדְכֶּנֶת אֶת קִבְצֵי הַקּוֹל שֶׁל מָה שֶׁשֻּׁנָּה…');
       const res = await prepareAudio(missing, tts, () => {});
-      setVoiceNote(res.failed.length ? '⚠️ קֹבֶץ הַקּוֹל לֹא עֻדְכַּן (אֵין אִינְטֶרְנֶט?). אֶפְשָׁר לִלְחֹץ "הֲכָנָה לַמִּבְחָן".' : '🎧 קֹבֶץ הַקּוֹל עֻדְכַּן.');
-    }, 800);
+      voiceBusy.current = false;
+      setVoiceNote(res.failed.length ? '⚠️ קֹבֶץ הַקּוֹל לֹא עֻדְכַּן (אֵין אִינְטֶרְנֶט?). אֶפְשָׁר לִלְחֹץ "הֲכָנָה לַמִּבְחָן".' : '🎧 קִבְצֵי הַקּוֹל עֻדְכְּנוּ.');
+    }, 1500);
     return () => clearTimeout(t);
   }, [nikudTick]);
   const saveTimer = useRef<number | null>(null);
@@ -110,12 +117,14 @@ export function Review({
 
   /** Any change sends the exam back to draft: the teacher approves again. */
   function change(fn: (e: Exam) => void) {
-    const next = clone(exam!);
+    // From the latest saved state: a change that arrives later (automatic nikud) must not undo others.
+    const next = clone(latest.current ?? exam!);
     fn(next);
     next.approved = false;
     setJustApproved(false);
     setProblems([]);
     persist(next);
+    setNikudTick((n) => n + 1); // voice files of what changed
   }
 
   const setItem = (i: number, fn: (it: Item) => void) => change((e) => fn(e.items[i]));
@@ -132,24 +141,17 @@ export function Review({
     change((e) => {
       const it = e.items[i];
       const text = it.text.text;
+      // the text is kept once (with its nikud): cut after the marks of the letter before the cursor
+      while (pos < text.length && /[\u0591-\u05C7]/.test(text[pos])) pos++;
       const a = text.slice(0, pos).trim();
       const b = text.slice(pos).trim();
       if (!a || !b) return;
-      let na: string | undefined;
-      let nb: string | undefined;
-      if (it.text.nikud) {
-        const parts = splitNikudAt(text, it.text.nikud, pos);
-        if (parts) {
-          na = parts[0].trim();
-          nb = parts[1].trim();
-        }
-      }
-      const first: Item = { ...clone(it), text: { text: a, nikud: na }, options: [], kind: 'open' };
+      const first: Item = { ...clone(it), text: { text: a }, options: [], kind: 'open' };
       const second: Item = {
         ...clone(it),
         id: newId(),
         label: `${it.label}-2`,
-        text: { text: b, nikud: nb },
+        text: { text: b },
         media: undefined, // tables and pictures stay with the first part
         missingFigures: undefined,
       };
@@ -162,10 +164,9 @@ export function Review({
       const a = e.items[i];
       const b = e.items[i + 1];
       if (!b) return;
-      const join = (x?: string, y?: string) => (x !== undefined && y !== undefined ? `${x}\n${y}` : undefined);
       const merged: Item = {
         ...a,
-        text: { text: `${a.text.text}\n${b.text.text}`, nikud: join(a.text.nikud, b.text.nikud) },
+        text: { text: `${a.text.text}\n${b.text.text}` },
         options: [...a.options, ...b.options],
         kind: a.kind === 'choice' || b.kind === 'choice' ? 'choice' : 'open',
         reveals: a.reveals || b.reveals,
@@ -177,7 +178,7 @@ export function Review({
           ? [...(a.missingFigures ?? []), ...(b.missingFigures ?? [])]
           : undefined,
       };
-      merged.useNikud = merged.useNikud && !!merged.text.nikud;
+      merged.useNikud = merged.useNikud && itemHasNikud(merged);
       e.items.splice(i, 2, merged);
     });
   }
@@ -219,6 +220,7 @@ export function Review({
 
   return (
     <NikudPicked.Provider value={() => setNikudTick((n) => n + 1)}>
+    <AutoNikud.Provider value={exam.examLang !== 'en' && examTexts(exam).some((t) => hasNikud(t.text))}>
     <div className="app teacher">
       <header className="header">
         <div className="header-title">🔍 בְּדִיקַת מִבְחָן</div>
@@ -308,7 +310,7 @@ export function Review({
                 <BlockCard
                   key={b.id}
                   title=""
-                  playSegs={() => segmentsFor(b.text.nikud ?? b.text.text, `rev-${b.id}`, b.lang, 'normal', sayOf(b.text))}
+                  playSegs={() => segmentsFor(b.text.text, `rev-${b.id}`, b.lang, 'normal', sayOf(b.text))}
                   playId={`rev-${b.id}`}
                   lang={b.lang}
                   onLang={(l) => change((e) => (e.instructions[bi].lang = l))}
@@ -330,8 +332,8 @@ export function Review({
                   title={p.title.text || `קֶטַע ${pi + 1}`}
                   playId={`rev-${p.id}`}
                   playSegs={() => [
-                    ...segmentsFor(p.title.nikud ?? p.title.text, `rev-${p.id}-t`, p.lang, 'normal', sayOf(p.title)),
-                    ...segmentsFor(p.body.nikud ?? p.body.text, `rev-${p.id}`, p.lang, 'normal', sayOf(p.body)),
+                    ...segmentsFor(p.title.text, `rev-${p.id}-t`, p.lang, 'normal', sayOf(p.title)),
+                    ...segmentsFor(p.body.text, `rev-${p.id}`, p.lang, 'normal', sayOf(p.body)),
                   ]}
                   lang={p.lang}
                   onLang={(l) => change((e) => (e.passages[pi].lang = l))}
@@ -473,6 +475,7 @@ export function Review({
         />
       )}
     </div>
+    </AutoNikud.Provider>
     </NikudPicked.Provider>
   );
 }
@@ -533,8 +536,9 @@ function passageAttention(p: Exam['passages'][number]) {
 }
 
 /**
- * One text, shown once: the vocalized version, each word tappable for another nikud. In edit mode:
- * the text, its vocalized version, and (optional) how it is read.
+ * One text, kept once and edited once: as it is shown, with its nikud. Not editing: each word can
+ * be tapped for another nikud. Editing: one field; when she leaves it, words she typed without
+ * nikud get nikud by themselves, and a reading she changed before is offered to follow the new text.
  */
 function TxtView({
   value,
@@ -555,8 +559,57 @@ function TxtView({
 }) {
   const dir = lang === 'en' ? 'ltr' : 'rtl';
   const [editSpeak, setEditSpeak] = useState(false);
-  const mismatch = value.nikud !== undefined && !sameWords(value.text, value.nikud);
-  const shown = value.nikud ?? value.text;
+  const [askSpeak, setAskSpeak] = useState(false);
+  const [nikudNote, setNikudNote] = useState<{ busy?: boolean; text: string; warn?: boolean } | null>(null);
+  const autoNikud = useAutoNikud(lang);
+  const latest = useRef(value);
+  latest.current = value;
+  const atFocus = useRef<string | null>(null);
+
+  /** When she leaves the field: nikud for new words, and the question about her old reading. */
+  async function afterEdit() {
+    const before = atFocus.current;
+    atFocus.current = null;
+    const text = latest.current.text;
+    if (before === null || before === text) return;
+    if (latest.current.speak) setAskSpeak(true);
+    setNikudNote({ busy: true, text: '⏳ מְנַקֶּדֶת מִלִּים חֲדָשׁוֹת…' });
+    try {
+      const r = await autoNikud(text);
+      if (!r) return setNikudNote(null);
+      // only if she did not change the text again meanwhile
+      if (latest.current.text === text && r.count > 0)
+        onChange({ ...latest.current, text: r.text, nikudFallback: r.fallback || latest.current.nikudFallback });
+      setNikudNote(
+        r.count > 0
+          ? { text: `✨ נֻקְּדוּ ${r.count} מִלִּים חֲדָשׁוֹת${r.fallback ? ' (בַּשִּׁיטָה הַחֲלוּפִית)' : ''}. אֶפְשָׁר לִבְדֹּק בִּנְגִיעָה בַּמִּלָּה.` }
+          : null,
+      );
+    } catch {
+      setNikudNote({ warn: true, text: '⚠️ לֹא הִצְלַחְתִּי לְנַקֵּד אֶת הַמִּלִּים הַחֲדָשׁוֹת (אֵין אִינְטֶרְנֶט?). אֶפְשָׁר "לְנַקֵּד שׁוּב" בְּ"עוֹד".' });
+    }
+  }
+
+  const speakQuestion = askSpeak && latest.current.speak && (
+    <div className="notice speak-ask">
+      <span>שִׁנִּית בֶּעָבָר אֶת הַהַקְרָאָה שֶׁל הַמִּשְׁפָּט הַזֶּה. לְעַדְכֵּן לְפִי הַטֶּקְסְט הֶחָדָשׁ?</span>
+      <span className="row-actions">
+        <button
+          className="btn btn-small btn-primary"
+          onClick={() => {
+            onChange({ ...latest.current, speak: undefined });
+            setAskSpeak(false);
+          }}
+        >
+          לְעַדְכֵּן
+        </button>
+        <button className="btn btn-small" onClick={() => setAskSpeak(false)}>
+          לְהַשְׁאִיר
+        </button>
+      </span>
+    </div>
+  );
+  const nikudLine = nikudNote && <div className={nikudNote.warn ? 'warn' : 'help'}>{nikudNote.text}</div>;
 
   if (editing)
     return (
@@ -568,24 +621,12 @@ function TxtView({
           dir={dir}
           rows={rowsFor(value.text, big ? 5 : 2)}
           value={value.text}
+          onFocus={() => (atFocus.current = value.text)}
           onChange={(e) => onChange({ ...value, text: e.target.value })}
+          onBlur={() => void afterEdit()}
         />
-        {value.nikud !== undefined && (
-          <>
-            <div className="field-label small">מְנֻקָּד</div>
-            <textarea
-              className="edit-area nikud"
-              dir={dir}
-              rows={rowsFor(value.nikud, big ? 5 : 2)}
-              value={value.nikud}
-              onChange={(e) => onChange({ ...value, nikud: e.target.value })}
-            />
-            {mismatch && <div className="warn">⚠️ הַמִּלִּים בַּגִּרְסָה הַמְּנֻקֶּדֶת שׁוֹנוֹת מֵהַמָּקוֹר. בִּדְקִי.</div>}
-            {!mismatch && wordsWithoutNikud(value.nikud) > 0 && (
-              <div className="help">{wordsWithoutNikud(value.nikud)} מִלִּים בְּלִי נִקּוּד</div>
-            )}
-          </>
-        )}
+        {nikudLine}
+        {speakQuestion}
         <SpeakField value={value} onChange={onChange} dir={dir} />
       </div>
     );
@@ -593,16 +634,17 @@ function TxtView({
   return (
     <div className="txt-view">
       {label && <div className="field-label small">{label}</div>}
-      {!shown.trim() ? (
+      {!value.text.trim() ? (
         <div className="help">(רֵיק)</div>
-      ) : lang === 'he' && !mismatch ? (
-        <WordPicker vocalized={shown} onChange={(nikud) => onChange({ ...value, nikud })} />
+      ) : lang === 'he' ? (
+        <WordPicker vocalized={value.text} onChange={(text) => onChange({ ...value, text })} />
       ) : (
         <div className="txt-plain" dir={dir}>
-          {shown}
+          {value.text}
         </div>
       )}
-      {mismatch && <div className="warn">⚠️ הַמִּלִּים בַּגִּרְסָה הַמְּנֻקֶּדֶת שׁוֹנוֹת מֵהַמָּקוֹר. ✏️ לִבְדִיקָה.</div>}
+      {nikudLine}
+      {speakQuestion}
       {value.nikudFallback && <div className="tag-note">נִקּוּד בַּשִּׁיטָה הַחֲלוּפִית (Claude)</div>}
       {speaksDifferently(value) &&
         (editSpeak ? (
@@ -776,9 +818,9 @@ function ItemCard({
     }
     setNikudState({ busy: true });
     const texts: { id: string; text: string }[] = [];
-    if (item.stem) texts.push({ id: 'stem', text: item.stem.text });
-    texts.push({ id: 'text', text: item.text.text });
-    item.options.forEach((o, i) => texts.push({ id: `o${i}`, text: o.text }));
+    if (item.stem) texts.push({ id: 'stem', text: plainText(item.stem) });
+    texts.push({ id: 'text', text: plainText(item.text) });
+    item.options.forEach((o, i) => texts.push({ id: `o${i}`, text: plainText(o) }));
     try {
       const run = await vocalizeTexts(apiKey, texts.filter((t) => t.text.trim()), () => {});
       const res = run.result;
@@ -786,10 +828,10 @@ function ItemCard({
       let missing = 0;
       const fit = (id: string, t: Txt) => {
         const voc = res[id];
-        const m = voc ? mergeNikud(t.text, voc) : null;
+        const m = voc ? mergeNikud(plainText(t), voc) : null;
         if (!m || m.matched === 0) return t;
         missing += m.total - m.matched;
-        return { ...t, nikud: m.text };
+        return { ...t, text: m.text, nikudFallback: run.claudeIds.includes(id) || undefined };
       };
       onChange((it) => {
         if (it.stem) it.stem = fit('stem', it.stem);

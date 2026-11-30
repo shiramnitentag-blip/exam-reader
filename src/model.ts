@@ -5,9 +5,13 @@ export type Lang = 'he' | 'en';
 export type ReadMode = 'normal' | 'spell' | 'none';
 export type ItemKind = 'open' | 'choice';
 
-/** A piece of text: the original wording, and optionally a vocalized (nikud) version of it. */
+/**
+ * A piece of text, kept once: as it is shown, vocalized where it has nikud. The version without
+ * nikud is never stored; it is made by removing the marks (plainText).
+ */
 export type Txt = {
   text: string;
+  /** Old format only (a separate vocalized copy): turned into `text` when an exam is loaded. */
   nikud?: string;
   /** How the voice reads it, when the teacher set it differently from the shown text. */
   speak?: string;
@@ -262,10 +266,47 @@ export function wordsWithoutNikud(s: string): number {
   return s.split(/\s+/).filter((w) => /[\u05D0-\u05EA]/.test(w) && !NIKUD_ONE.test(w)).length;
 }
 
-/** The text the student sees and hears. */
+/** The text the student sees: with its nikud, or without it when nikud is off. */
 export function shown(t: Txt | undefined, useNikud: boolean): string {
   if (!t) return '';
-  return useNikud && t.nikud ? t.nikud : t.text;
+  return useNikud ? t.text : stripNikud(t.text);
+}
+
+/** The text without nikud (made each time from the one stored text). */
+export const plainText = (t: Txt | undefined) => stripNikud(t?.text ?? '');
+
+const VOWEL = /[\u05B0-\u05BC\u05C1\u05C2\u05C7]/; // vowel points, dagesh, shin/sin dots
+/** True if the text has any nikud. */
+export const hasNikud = (s: string | undefined) => !!s && VOWEL.test(s);
+/** True if this Hebrew word has no nikud at all. */
+export const isBareHebrewWord = (w: string) => /[\u05D0-\u05EA]/.test(w) && !VOWEL.test(w);
+
+/** Every text of an exam, for one pass over all of them. */
+export function examTexts(exam: Exam): Txt[] {
+  return [
+    ...exam.instructions.map((b) => b.text),
+    ...exam.passages.flatMap((p) => [p.title, p.body, ...mediaTexts(p.media)]),
+    ...exam.items.flatMap((it) => [...(it.stem ? [it.stem] : []), it.text, ...it.options, ...mediaTexts(it.media)]),
+  ];
+}
+
+/**
+ * Exams saved before texts were kept once ({text, nikud}): the vocalized copy becomes the text.
+ * Except where the two copies differ in letters (nikud can drop a ו or י) and the student was seeing
+ * the original (nikud off for that question): there the original wording stays.
+ */
+export function migrateExam<T extends Exam>(exam: T): T {
+  const fix = (t: Txt | undefined, nikudShown: boolean) => {
+    if (!t || t.nikud === undefined) return;
+    const same = sameWords(t.text, t.nikud);
+    if (t.nikud.trim() && (same || nikudShown)) t.text = t.nikud;
+    delete t.nikud;
+  };
+  exam.instructions.forEach((b) => fix(b.text, true));
+  for (const p of exam.passages) [p.title, p.body, ...mediaTexts(p.media)].forEach((t) => fix(t, true));
+  for (const it of exam.items)
+    [it.stem, it.text, ...it.options, ...mediaTexts(it.media)].forEach((t) => fix(t, it.useNikud));
+  return exam;
 }
 
 /** Every piece of text in a list of tables and pictures. */
@@ -283,32 +324,11 @@ export function mediaTexts(media: Media[] | undefined): Txt[] {
 }
 
 export function itemHasNikud(item: Item): boolean {
-  return !!(
-    item.text.nikud ||
-    item.stem?.nikud ||
-    item.options.some((o) => o.nikud) ||
-    mediaTexts(item.media).some((t) => t.nikud)
-  );
+  return [item.stem, item.text, ...item.options, ...mediaTexts(item.media)].some((t) => hasNikud(t?.text));
 }
 
 export function newTable(): Table {
   return { id: newId(), headers: [{ text: '' }, { text: '' }], rows: [[{ text: '' }, { text: '' }]] };
-}
-
-/** Split a vocalized text at the position matching `pos` in the original (counting letters only). */
-export function splitNikudAt(original: string, vocalized: string, pos: number): [string, string] | null {
-  if (stripNikud(vocalized) !== original) return null;
-  let count = 0;
-  for (let i = 0; i <= vocalized.length; i++) {
-    if (count === pos) {
-      // keep the marks that belong to the previous letter
-      let j = i;
-      while (j < vocalized.length && /[֑-ׇ]/.test(vocalized[j])) j++;
-      return [vocalized.slice(0, j), vocalized.slice(j)];
-    }
-    if (i < vocalized.length && !/[֑-ׇ]/.test(vocalized[i])) count++;
-  }
-  return null;
 }
 
 // ---------- splitting text into tappable sentences ----------
@@ -356,11 +376,11 @@ export function sentenceSegments(text: string, idPrefix: string, lang: Lang, say
   );
 }
 
-/** What the voice reads: the teacher's reading if set, else the vocalized version, else the text. */
-export const sayOf = (t: Txt | undefined) => t?.speak ?? t?.nikud ?? t?.text;
+/** What the voice reads: the teacher's reading if set, else the text (with its nikud). */
+export const sayOf = (t: Txt | undefined) => t?.speak ?? t?.text;
 
 /** True if the teacher set a reading that differs from what is shown. */
-export const speaksDifferently = (t: Txt | undefined) => !!t?.speak && t.speak !== (t.nikud ?? t.text);
+export const speaksDifferently = (t: Txt | undefined) => !!t?.speak && t.speak !== t.text;
 
 // ---------- letter-by-letter spelling ----------
 

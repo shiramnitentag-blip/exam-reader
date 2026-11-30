@@ -1,6 +1,6 @@
 // The student's answers, gathered for the teacher (screen, PDF, Word, ZIP).
 import { db, isAnswered, type Answer, type Recording, type Session } from './db';
-import { OPTION_LETTERS, type Exam, type Item } from './model';
+import { OPTION_LETTERS, stripNikud, type Exam, type Item } from './model';
 import { sampleExam } from './sampleExam';
 
 export type Clip = { id: string; durationSec: number; mimeType: string };
@@ -113,5 +113,6 @@ export function mediaLines(item: Item): string[] {
     if (headers.some(Boolean)) out.push(headers.join(' | '));
     for (const row of t.rows) out.push(row.map((c) => c.text.trim()).join(' | '));
   }
-  return out;
+  // The answers show the exam's text without nikud.
+  return out.map(stripNikud);
 }

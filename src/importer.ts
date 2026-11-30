@@ -226,7 +226,7 @@ export function applyNikud(exam: Exam, result: Record<string, string>, onlyIds?:
       res.failedIds.push(t.id);
       continue;
     }
-    t.target.nikud = merged.text;
+    t.target.text = merged.text; // the text is kept once, vocalized
     if (fallbackIds?.includes(t.id)) t.target.nikudFallback = true;
     else delete t.target.nikudFallback;
     if (merged.matched < merged.total) res.partial++;

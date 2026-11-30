@@ -3,6 +3,7 @@
 import { AlignmentType, BorderStyle, Document, Packer, Paragraph, TextRun } from 'docx';
 import { zipSync } from 'fflate';
 import { db } from './db';
+import { stripNikud } from './model';
 import {
   extensionFor,
   formatDate,
@@ -72,14 +73,14 @@ export async function buildDocx(r: Report): Promise<File> {
         children: [run(`שאלה ${item.label}`, true, { bold: true, size: 28 })],
       }),
     );
-    if (item.stem?.text.trim()) children.push(para(item.stem.text, rtl, { color: '555555' }));
-    for (const line of item.text.text.split('\n')) if (line.trim()) children.push(para(line, rtl));
+    if (item.stem?.text.trim()) children.push(para(stripNikud(item.stem.text), rtl, { color: '555555' }));
+    for (const line of stripNikud(item.text.text).split('\n')) if (line.trim()) children.push(para(line, rtl));
     for (const line of mediaLines(item)) children.push(para(line, rtl, { color: '333333' }));
     if (item.kind === 'choice') {
       item.options.forEach((o, i) => {
         const chosen = answer?.choice === i;
         children.push(
-          para(`${optionLetter(item, i)}. ${o.text}${chosen ? '   ← נבחרה' : ''}`, rtl, {
+          para(`${optionLetter(item, i)}. ${stripNikud(o.text)}${chosen ? '   ← נבחרה' : ''}`, rtl, {
             bold: chosen,
             color: chosen ? '1F6B3A' : undefined,
           }),

@@ -95,10 +95,10 @@ export function TableView({
     if (current === id) speech.stop();
     else speech.speak(voiceFor({ id, text, lang, say: sayTexts.get(id) }, mode));
   };
-  // The vocalized version of each cell, for the voice.
+  // What the voice reads for each cell (its text with nikud, or the teacher's reading).
   const sayTexts = new Map<string, string>();
-  table.headers.forEach((h, c) => h.nikud && sayTexts.set(headerId(table, c), h.nikud));
-  table.rows.forEach((row, r) => row.forEach((cell, c) => cell.nikud && sayTexts.set(cellId(table, r, c), cell.nikud)));
+  table.headers.forEach((h, c) => sayTexts.set(headerId(table, c), sayOf(h) ?? ''));
+  table.rows.forEach((row, r) => row.forEach((cell, c) => sayTexts.set(cellId(table, r, c), sayOf(cell) ?? '')));
   const caption = table.caption ? shown(table.caption, useNikud) : '';
 
   return (
