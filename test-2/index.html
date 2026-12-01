@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fbf7ee" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="מבחן בקול" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+    <title>מבחן בקול</title>
+    <script type="module" crossorigin src="/exam-reader/test-2/assets/index--wXMU7YM.js"></script>
+    <link rel="stylesheet" crossorigin href="/exam-reader/test-2/assets/index-Du1uuZ6K.css">
+  <link rel="manifest" href="/exam-reader/test-2/manifest.webmanifest"></head>
+  <body>
+    <div id="root">
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font:24px Arial,sans-serif;color:#1f2933;background:#fbf7ee">טוענת…</div>
+    </div>
+    <script>
+      // Shows why the app did not start (old browser, script error), instead of an empty screen.
+      (function () {
+        var shown = false;
+        function show(detail) {
+          if (shown || window.__appStarted) return;
+          shown = true;
+          var root = document.getElementById('root');
+          root.innerHTML =
+            '<div style="padding:32px;font:22px Arial,sans-serif;color:#1f2933;background:#fbf7ee;min-height:100vh;direction:rtl;text-align:right">' +
+            '<p>האפליקציה לא הצליחה להיפתח במכשיר הזה.</p>' +
+            '<p>צלמי את המסך הזה ושלחי אותו.</p>' +
+            '<pre dir="ltr" style="white-space:pre-wrap;font-size:14px;text-align:left"></pre></div>';
+          root.querySelector('pre').textContent = detail + '\n\n' + navigator.userAgent;
+        }
+        window.addEventListener('error', function (e) {
+          show('Error: ' + (e.message || (e.target && e.target.src) || 'unknown'));
+        }, true);
+        setTimeout(function () { show('Timeout: app did not start'); }, 15000);
+      })();
+    </script>
+  <div style="position:fixed;left:0;bottom:0;z-index:99999;background:#ffd23f;color:#000;font:13px sans-serif;padding:2px 8px;pointer-events:none">test-2 · 60bd946 · 2: לפני Azure – קול מובנה, עם סרטון שמירת מסך</div></body>
+</html>
