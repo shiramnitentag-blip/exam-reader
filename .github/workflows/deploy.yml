@@ -17,12 +17,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the test builds below need older commits
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run build
+      # Temporary: older versions at /exam-reader/test-1/ … test-6/, to find which change breaks the
+      # sound after dictation on the iPad. Added after the app's build, so the app is not changed.
+      - name: Test builds of older versions
+        run: .github/scripts/test-builds.sh dist
       - name: Publish the built site to the gh-pages branch
         uses: peaceiris/actions-gh-pages@v4
         with:
